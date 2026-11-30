@@ -14339,7 +14339,7 @@ function Onboarding({ onFinish }: { onFinish: () => void }) {
   const { dark, resolved } = useTheme();
   const { rtl, language, setLanguage } = useLanguage();
   const T = (text: string) => tx(language, text);
-  const { update } = useQuranPreferences();
+  const { preferences, update } = useQuranPreferences();
   /* Separate from the Quran preferences above: the sleep reminder lives with
      the other worship settings, so it has to be written through its own
      setter rather than the reader's. */
@@ -14461,6 +14461,7 @@ function Onboarding({ onFinish }: { onFinish: () => void }) {
       script: 'qpc-hafs',
       translation: list[0]?.id,
       translationName: list[0] ? editionDisplayName(list[0]) : undefined,
+      transliteration: preferences.transliterationEdition || DEFAULT_TRANSLITERATION_EDITION,
       editions: list.map((e) => ({ id: e.id, name: editionDisplayName(e), language: e.language || code, category: 'quran' as const })),
       append: true,
     });
@@ -14615,6 +14616,10 @@ function Onboarding({ onFinish }: { onFinish: () => void }) {
         script: 'qpc-hafs',
         translation: textEdition?.id,
         translationName: textEdition ? editionDisplayName(textEdition) : undefined,
+        /* Kept even though transliteration is off by default: the Arabic in
+           Latin letters is small next to a translation, and someone who turns
+           it on later should find it already there rather than wait. */
+        transliteration: preferences.transliterationEdition || DEFAULT_TRANSLITERATION_EDITION,
         editions: queue,
       });
       /* The adhan recordings come down now too, for the same reason: they are

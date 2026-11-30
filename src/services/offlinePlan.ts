@@ -6,6 +6,7 @@ import { loadDuaCategories, loadDuas } from './duaService';
 import { loadNames } from './namesService';
 import { loadHadithCollection } from './hadithService';
 import { flushCacheIndex } from './contentCache';
+import { getSurahTransliteration, DEFAULT_TRANSLITERATION_EDITION } from './transliteration';
 
 /**
  * Getting the app ready to be used without a connection.
@@ -36,7 +37,7 @@ import { flushCacheIndex } from './contentCache';
  * unit, so restarting costs only what was never finished.
  */
 
-export type StageId = 'index' | 'script' | 'quran' | 'duas' | 'names' | 'hadith';
+export type StageId = 'index' | 'script' | 'quran' | 'transliteration' | 'duas' | 'names' | 'hadith';
 
 export type OfflineStage = {
   id: StageId;
@@ -186,6 +187,8 @@ export async function startOfflineSetup(options: {
   script?: string;
   translation?: string;
   translationName?: string;
+  /** Which transliteration edition to keep beside the Arabic. */
+  transliteration?: string;
   editions?: Array<{ id: string; name: string; language: string; category: OfflineCategory }>;
   /** Add to what is already queued instead of replacing it. */
   append?: boolean;
@@ -226,6 +229,7 @@ export async function startOfflineSetup(options: {
       stage('index', 'The list of surahs', 'All 114, so any of them can be opened', 1),
       stage('script', 'The Quran in Arabic', 'The Arabic text, kept on its own', SURAHS),
       stage('quran', 'Translations', `${editions.filter((e) => e.category !== 'scripts').length} language(s)`, SURAHS * Math.max(editions.filter((e) => e.category !== 'scripts').length, 1)),
+      stage('transliteration', 'Transliteration', 'Read the Arabic in Latin letters', SURAHS),
       stage('duas', 'Duas and remembrance', 'Morning, evening, prayer and sleep', DUA_CATEGORY_KEYS.length),
       stage('names', 'The Beautiful Names', 'All ninety-nine', 1),
       stage('hadith', 'Hadith collections', 'Bukhari, Muslim, Riyad as-Salihin', HADITH_FOR_OFFLINE.length),
@@ -316,7 +320,27 @@ export async function startOfflineSetup(options: {
     }
     if (run !== generation) return;
 
-    // ---- 2. duas -----------------------------------------------------------
+    // ---- 2. the transliteration ------------------------------------------
+    /* Saved so that turning transliteration on later works with no
+       connection. It goes through `getSurahTransliteration`, which is the
+       same function the reader calls, so what lands here is exactly what the
+       reader will look for - and a surah it refuses (short or missing) is
+       left absent rather than half-stored under a whole surah. */
+    await bump('transliteration', { status: 'running' });
+    const translitId = options.transliteration || DEFAULT_TRANSLITERATION_EDITION;
+    let translitDone = 0;
+    for (let surah = 1; surah <= SURAHS; surah += 1) {
+      if (run !== generation) return;
+      try { await getSurahTransliteration(surah, translitId); } catch { /* optional: skip silently */ }
+      translitDone += 1;
+      await bump('transliteration', { done: translitDone });
+      await delay(120);
+    }
+    if (run !== generation) return;
+    await flushCacheIndex();
+    await bump('transliteration', { status: 'done' });
+
+    // ---- 3. duas -----------------------------------------------------------
     await bump('duas', { status: 'running' });
     let duaDone = 0;
     for (const key of DUA_CATEGORY_KEYS) {
@@ -329,13 +353,13 @@ export async function startOfflineSetup(options: {
     if (run !== generation) return;
     await bump('duas', { status: 'done' });
 
-    // ---- 3. the names ------------------------------------------------------
+    // ---- 4. the names ------------------------------------------------------
     await bump('names', { status: 'running' });
     try { await loadNames(); } catch { /* optional */ }
     if (run !== generation) return;
     await bump('names', { done: 1, status: 'done' });
 
-    // ---- 4. hadith ---------------------------------------------------------
+    // ---- 5. hadith ---------------------------------------------------------
     await bump('hadith', { status: 'running' });
     let hadithDone = 0;
     for (const slug of HADITH_FOR_OFFLINE) {
