@@ -147,7 +147,7 @@ export const DEFAULTS: QuranPreferences = {
   translationFontSize: 16, ...WORKER_DEFAULT_TRANSLATION,
   transliterationEdition: DEFAULT_TRANSLITERATION.edition,
   transliterationName: DEFAULT_TRANSLITERATION.name,
-  showTransliteration: false,
+  showTransliteration: true,
   showWordByWord: false,
   wordByWordEdition: 'wbw_en',
   scriptEdition: 'quran-uthmani', scriptName: 'Uthmani', arabicFont: 'hafs', fontSize: 30, lineHeight: 1.9, showTranslation: true, readingMode: 'cards' };
