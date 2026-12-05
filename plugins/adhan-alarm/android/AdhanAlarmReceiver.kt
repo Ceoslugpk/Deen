@@ -1,5 +1,6 @@
 package com.deen.adhanalarm
 
+import android.app.AlarmManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -53,6 +54,17 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
             "android.intent.action.QUICKBOOT_POWERON" -> reschedule(context)
+
+            /* The user has just turned "Alarms & reminders" back on.
+               Revoking it deletes every exact alarm we set and stops the app,
+               so the schedule was silently empty from that moment until the
+               app was next opened - and an adhan that never happens cannot be
+               told apart from a manufacturer killing the app. The system sends
+               this only when the permission is granted, never when it is
+               taken away, which makes this the one reliable moment to put the
+               alarms back. */
+            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED ->
+                reschedule(context)
         }
     }
 
@@ -67,6 +79,19 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             val items = org.json.JSONArray(saved)
             val manager = context.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
                 ?: return
+            /* setAlarmClock throws SecurityException without the special
+               access, and this receiver also serves the moment the access is
+               handed back. Android's own guidance is to confirm it is still
+               held before re-arming rather than trust the broadcast: the user
+               may already have taken it away again. Ask for inexact alarms
+               instead of exact would put every adhan at an unknown minute, so
+               when the access is gone there is nothing worth arming here - the
+               next boot or the next time the app opens tries again. */
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                !manager.canScheduleExactAlarms()
+            ) {
+                return
+            }
             val now = System.currentTimeMillis()
 
             for (i in 0 until items.length()) {

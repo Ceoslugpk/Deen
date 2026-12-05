@@ -359,3 +359,57 @@ test('the Kotlin that reads the evidence imports what it uses', () => {
     assert.match(module_, /import org\.json\.JSONArray/, 'JSONArray must be imported');
   }
 });
+
+test('turning Alarms & reminders back on puts the adhan back without opening the app', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const read = (p) => fs.readFileSync(path.resolve(__dirname, '..', p), 'utf8');
+  const receiver = read('plugins/adhan-alarm/android/AdhanAlarmReceiver.kt');
+  const plugin = read('plugins/withAdhanAlarm.js');
+
+  /* Revoking the special access deletes every exact alarm and stops the app.
+     The system announces the grant and never the revocation, so the grant is
+     the one moment an app that is not running is told to re-arm. Without this
+     the adhan stayed silent until the app was next opened. */
+  assert.match(
+    receiver,
+    /ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED\s*->\s*reschedule\(context\)/,
+    'the receiver must re-arm when the access is granted',
+  );
+  assert.match(
+    plugin,
+    /android\.app\.action\.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED/,
+    'the receiver must be registered to hear it in the manifest',
+  );
+  /* A manifest receiver that is never registered hears nothing, and one
+     registered with the wrong action string hears nothing either. */
+  assert.match(plugin, /BOOT_COMPLETED[\s\S]*SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED/);
+});
+
+test('re-arming never calls setAlarmClock without the exact-alarm access', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const receiver = fs.readFileSync(
+    path.resolve(__dirname, '../plugins/adhan-alarm/android/AdhanAlarmReceiver.kt'),
+    'utf8',
+  );
+  /* setAlarmClock throws SecurityException without the access, and Android
+     warns the grant may already have been taken back by the time the
+     broadcast arrives - so the state has to be confirmed before arming. */
+  /* The check sits at the top of reschedule() and the arming happens inside
+     the loop below it, so the window is the whole function rather than a fixed
+     number of characters - a tighter guess either side of the code between
+     them fails for no reason but comment length. */
+  const body = receiver.slice(
+    receiver.indexOf('private fun reschedule'),
+    receiver.indexOf('private fun recordFired'),
+  );
+  const guard = body.indexOf('canScheduleExactAlarms()');
+  /* The bare word appears in the comment above the check, so look for the
+     call and not the mention. */
+  const arm = body.indexOf('manager.setAlarmClock');
+  assert.ok(guard > -1 && arm > -1 && guard < arm, 'canScheduleExactAlarms() must be checked before setAlarmClock');
+  /* The check is meaningless below Android 12, where the API does not exist
+     and the access is not asked for. */
+  assert.match(receiver, /Build\.VERSION\.SDK_INT >= Build\.VERSION_CODES\.S/);
+});

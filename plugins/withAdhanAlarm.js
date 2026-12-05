@@ -96,6 +96,22 @@ module.exports = function withAdhanAlarm(config) {
             {
               action: [{ $: { 'android:name': 'android.intent.action.QUICKBOOT_POWERON' } }],
             },
+            /* Sent by the system when the user turns "Alarms & reminders"
+               back on. Revoking it deletes every exact alarm and stops the
+               app; granting it is the only moment we are told to put them
+               back, and the broadcast is delivered even when the app is not
+               running. Without this the alarms stayed dead until the next
+               time the app was opened, so the adhan was silent in between. */
+            {
+              action: [
+                {
+                  $: {
+                    'android:name':
+                      'android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED',
+                  },
+                },
+              ],
+            },
           ],
         });
       }
