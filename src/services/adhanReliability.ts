@@ -272,6 +272,23 @@ export function currentBrandForUi(): Brand {
   }
 }
 
+/**
+ * Whether this phone's own manager watches how often an app wakes the system.
+ *
+ * Huawei and Honor count alarm-clock alarms and flag an app that sets them
+ * often, which for a prayer app is unavoidable in principle and avoidable in
+ * degree: a week of them at once is the shape that gets an app cancelled, so
+ * the plan is shortened on exactly those phones. Read here for the same reason
+ * as the brand - the scheduling code should not reach for the device API.
+ */
+export function planHorizonSafe(): boolean {
+  try {
+    return guidanceFor(currentBrandForUi()).alarmFrequencySensitive;
+  } catch {
+    return false;
+  }
+}
+
 /** True when this brand's own manager will stop us regardless of Doze. */
 export function needsOemSetup(brand: Brand): boolean {
   return brand !== 'stock';

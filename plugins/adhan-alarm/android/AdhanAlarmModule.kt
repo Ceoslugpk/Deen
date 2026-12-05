@@ -74,13 +74,18 @@ class AdhanAlarmModule(private val reactContext: ReactApplicationContext) :
             cancelInternal(manager)
             /* The plan is kept as {at, prayer} only - the file path is no use
                to the check and the list has to survive a reboot that drops the
-               schedule. Trimmed to the same size as the fired list. */
+               schedule.
+               Kept in full, not trimmed. The check compares this list against
+               the firings to decide whether an adhan went missing, so trimming
+               it does not save space - it hides the older half of the plan
+               from the check, and a prayer that never sounded in that half
+               then looks fine. The plan itself is already bounded by the
+               horizon it was built for. */
             val pending = JSONArray()
             for (i in 0 until items.length()) {
                 val item = items.optJSONObject(i) ?: continue
                 pending.put(JSONObject().put("prayer", item.optString("prayer")).put("at", item.optLong("at")))
             }
-            while (pending.length() > 16) pending.remove(0)
 
             prefs.edit()
                 .putString(KEY_SCHEDULE, scheduleJson)

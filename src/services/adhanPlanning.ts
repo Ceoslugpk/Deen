@@ -90,6 +90,23 @@ export function prayersForDay(times: Partial<Record<string, Date>>, day: Date): 
  * Prayers already past are dropped: an alarm set for a moment that has gone is
  * dead weight in the system, and on Android an immediate one can fire at once.
  */
+/**
+ * How many days ahead to plan.
+ *
+ * A week by default. Brands whose own power manager counts how often an app
+ * wakes the system - Huawei/Honor's PowerGenie flags an app after roughly
+ * three alarm-clock alarms a day - get the shorter horizon, so the adhan is
+ * not cancelled by the very thing watching for it. On those phones the list
+ * is two days, which is still one whole day of cover for an app that is not
+ * opened, and the app refills it whenever it runs.
+ */
+export const ADHAN_SHORT_PLAN_DAYS = 2;
+
+/** The horizon for a brand that is sensitive to alarm frequency. */
+export function planDaysFor(options: { alarmFrequencySensitive: boolean }): number {
+  return options.alarmFrequencySensitive ? ADHAN_SHORT_PLAN_DAYS : ADHAN_PLAN_DAYS;
+}
+
 export function planAdhans(options: {
   from: Date;
   days?: number;

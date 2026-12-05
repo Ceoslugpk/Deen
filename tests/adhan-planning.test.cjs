@@ -141,3 +141,31 @@ test('today yields nothing once every prayer has gone', () => {
   const snapshot = { prayers: [{ name: 'Isha', time: '19:50', raw: '19:50' }] };
   assert.equal(todaysPrayers(snapshot, now).length, 0);
 });
+
+test('the horizon is shorter on phones that count how often an app wakes', () => {
+  const { planDaysFor, ADHAN_PLAN_DAYS, ADHAN_SHORT_PLAN_DAYS } =
+    load('src/services/adhanPlanning.ts');
+  /* Huawei/Honor's PowerGenie flags an app after a few alarm-clock alarms in a
+     day, so a full week handed over at once is the shape that gets the app
+     cancelled - and a cancelled app has no adhan at all. */
+  assert.equal(planDaysFor({ alarmFrequencySensitive: true }), ADHAN_SHORT_PLAN_DAYS);
+  assert.equal(planDaysFor({ alarmFrequencySensitive: false }), ADHAN_PLAN_DAYS);
+  assert.ok(ADHAN_SHORT_PLAN_DAYS >= 2, 'a short plan still covers a day not opened');
+  assert.ok(ADHAN_SHORT_PLAN_DAYS < ADHAN_PLAN_DAYS);
+});
+
+test('the short horizon really produces fewer alarms', () => {
+  const { planAdhans, planDaysFor } = load('src/services/adhanPlanning.ts');
+  const from = new Date(2026, 5, 1, 4, 0, 0);
+  const timesFor = (day) => {
+    const out = {};
+    ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'].forEach((name, i) => {
+      out[name] = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 5 + i * 3, 0, 0);
+    });
+    return out;
+  };
+  const full = planAdhans({ from, days: planDaysFor({ alarmFrequencySensitive: false }), timesFor });
+  const short = planAdhans({ from, days: planDaysFor({ alarmFrequencySensitive: true }), timesFor });
+  assert.ok(short.length < full.length);
+  assert.ok(short.length >= 5, 'at least a day of prayers');
+});

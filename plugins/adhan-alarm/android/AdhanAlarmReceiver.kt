@@ -131,7 +131,9 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             val existing = prefs.getString(AdhanAlarmModule.KEY_FIRED, null)
             val list = if (existing.isNullOrBlank()) org.json.JSONArray() else org.json.JSONArray(existing)
             list.put(org.json.JSONObject().put("prayer", prayer).put("at", System.currentTimeMillis()))
-            /* Sixteen is more than a day of prayers and keeps the file small. */
+            /* A day of prayers is five, so sixteen is a few days of proof and
+               keeps the file small. This list is only ever the firings - the
+               plan it is compared against is kept in full. */
             while (list.length() > 16) list.remove(0)
             prefs.edit().putString(AdhanAlarmModule.KEY_FIRED, list.toString()).apply()
         } catch (_: Throwable) {

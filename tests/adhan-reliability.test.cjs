@@ -413,3 +413,17 @@ test('re-arming never calls setAlarmClock without the exact-alarm access', () =>
      and the access is not asked for. */
   assert.match(receiver, /Build\.VERSION\.SDK_INT >= Build\.VERSION_CODES\.S/);
 });
+
+test('the stored plan is not trimmed below the plan the check is given', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const source = fs.readFileSync(
+    path.resolve(__dirname, '../plugins/adhan-alarm/android/AdhanAlarmModule.kt'),
+    'utf8',
+  );
+  /* The plan is what a firing is compared against eight days running. Trimming
+     it to sixteen entries hid the older half of a week-long plan, so a prayer
+     that never sounded in that half - the whole point of the check - read as
+     fine. Bounded by its horizon already, so no trim is needed. */
+  assert.doesNotMatch(source, /while \(pending\.length\(\) > \d+\) pending\.remove\(0\)/);
+});

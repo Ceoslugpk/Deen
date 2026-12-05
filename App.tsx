@@ -95,11 +95,11 @@ import {
 import * as Notifications from 'expo-notifications';
 import { addNotificationReceivedListener, addNotificationResponseReceivedListener, type NotificationResponse } from 'expo-notifications';
 import { getBatteryOptimizationState, openBatterySettings, requestBatteryExemption, type BatteryState } from './src/services/batteryOptimization';
-import { adhanTrustworthy, currentBrandForUi, guidanceFor as adhanGuidance, needsOemSetup, type Brand } from './src/services/adhanReliability';
+import { adhanTrustworthy, currentBrandForUi, guidanceFor as adhanGuidance, needsOemSetup, planHorizonSafe, type Brand } from './src/services/adhanReliability';
 import { openReliabilitySettings } from './src/services/oemSettings';
 import { readAdhanEvidence } from './src/services/adhanAlarm';
 import { missedAdhans, adhanHealth } from './src/services/adhanReliability';
-import { planAdhans, todaysPrayers } from './src/services/adhanPlanning';
+import { planAdhans, planDaysFor } from './src/services/adhanPlanning';
 import { computeDayDates } from './src/services/prayerTimes';
 import { copyFeedback, issueLabel, loadReports, markReportSent } from './src/services/reportService';
 import { computeMushafLayout } from './src/services/mushafLayout';
@@ -8938,7 +8938,7 @@ function NotificationScreen({navigation}:any){const {rtl,language}=useLanguage()
     try{
       const value=await managedPrayerSnapshot(location,settings);
       const position=await loadReadingPosition().catch(()=>null);
-      const futureAdhans=planAdhans({from:new Date(),timesFor:(day)=>computeDayDates(
+      const futureAdhans=planAdhans({from:new Date(),days:planDaysFor({alarmFrequencySensitive:planHorizonSafe()}),timesFor:(day)=>computeDayDates(
         location.latitude,location.longitude,day,settings.calculationMethod,
         settings.madhab==='hanafi'?'hanafi':'shafi')});
       const result=await schedulePrayerNotifications(value.snapshot,settings,language,
@@ -15329,6 +15329,8 @@ function AppShell() {
          by adding a day to today's clock times, because the times move. */
       const futureAdhans = planAdhans({
         from: new Date(),
+        /* A phone whose own manager counts wake-ups gets the shorter horizon. */
+        days: planDaysFor({ alarmFrequencySensitive: planHorizonSafe() }),
         timesFor: (day) => {
           const times = computeDayDates(
             loc.latitude, loc.longitude, day,
