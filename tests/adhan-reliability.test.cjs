@@ -427,3 +427,45 @@ test('the stored plan is not trimmed below the plan the check is given', () => {
      fine. Bounded by its horizon already, so no trim is needed. */
   assert.doesNotMatch(source, /while \(pending\.length\(\) > \d+\) pending\.remove\(0\)/);
 });
+
+test('every Android and JSON class the Kotlin names is imported in that file', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const dir = path.resolve(__dirname, '../plugins/adhan-alarm/android');
+
+  /* The bug this stands in for: JSONObject was used in the module without an
+     import, which is a compile error at device build and nothing at all in
+     review - the file reads fine. A full Kotlin compile is not available in
+     this suite, so the imports are checked against the uses instead. */
+  const KNOWN = [
+    'JSONObject', 'JSONArray', 'AlarmManager', 'PendingIntent', 'Intent',
+    'Context', 'Log', 'MediaPlayer', 'AudioAttributes', 'Notification',
+    'NotificationChannel', 'NotificationManager', 'PowerManager', 'Build',
+    'Service', 'BroadcastReceiver', 'IBinder', 'Bundle',
+  ];
+
+  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.kt'))) {
+    const source = fs.readFileSync(path.join(dir, file), 'utf8');
+    const imported = new Set(
+      [...source.matchAll(/^import\s+([\w.]+)(?:\s+as\s+\w+)?\s*$/gm)]
+        .map((m) => m[1].split('.').pop()),
+    );
+    /* Names declared or fully qualified in the file itself are not imports. */
+    const declared = new Set(
+      [...source.matchAll(/\b(?:class|object|interface|fun)\s+([A-Z]\w*)/g)].map((m) => m[1]),
+    );
+
+    for (const name of KNOWN) {
+      if (imported.has(name) || declared.has(name)) continue;
+      /* A written-out qualified use (android.app.AlarmManager) needs no import. */
+      const qualified = new RegExp(`\\b[a-z][\\w.]*\\.${name}\\b`);
+      const bare = new RegExp(`(?<![.\\w])${name}\\b`);
+      if (qualified.test(source)) continue;
+      assert.doesNotMatch(
+        source,
+        bare,
+        `${file} uses ${name} without importing it`,
+      );
+    }
+  }
+});

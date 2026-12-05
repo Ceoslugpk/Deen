@@ -169,3 +169,74 @@ test('the short horizon really produces fewer alarms', () => {
   assert.ok(short.length < full.length);
   assert.ok(short.length >= 5, 'at least a day of prayers');
 });
+
+test('a real daylight-saving change moves every adhan by the hour it should', () => {
+  /* The plan is only as good as the calculation behind it, so this one runs
+     the real computeDayDates rather than a stand-in, and runs it in a zone
+     that actually changes its clocks - the host's own timezone may not.
+     A separate process is used because TZ has to be set before Date exists;
+     the parent suite then behaves the same wherever it runs.
+
+     What correct means here: London moves forward on 2027-03-28. Dhuhr is
+     still the same astronomical moment, so the two instants stay almost
+     exactly 24 hours apart - no extra hour is added to the schedule - but the
+     clock on the wall reads an hour later. A schedule built by adding 24
+     hours would also be 24 hours apart, which is why the wall clock is the
+     thing worth asserting on. */
+  const { execFileSync } = require('node:child_process');
+  const path = require('node:path');
+  const script = `
+    const { createLoader } = require(${JSON.stringify(
+      path.resolve(__dirname, 'helpers/load-typescript.cjs'),
+    )});
+    const load = createLoader({}, { process: { env: {} } });
+    const { computeDayDates } = load('src/services/prayerTimes.ts');
+    const { planAdhans } = load('src/services/adhanPlanning.ts');
+    const plan = planAdhans({
+      from: new Date(2027, 2, 26, 4, 0, 0),
+      days: 7,
+      timesFor: (day) => computeDayDates(51.5074, -0.1278, day, 4, 'shafi'),
+    });
+    const clock = (ms) => new Date(ms).toLocaleTimeString('en-GB', { timeZone: 'Europe/London' });
+    const pick = (day, prayer) => plan.find((e) => e.day === day && e.prayerName === prayer);
+    const before = pick('2027-03-27', 'Dhuhr');
+    const after = pick('2027-03-28', 'Dhuhr');
+    const days = plan.map((e) => e.day);
+    process.stdout.write(JSON.stringify({
+      has: Boolean(before && after),
+      gapHours: before && after ? (after.at - before.at) / 3600000 : null,
+      beforeClock: before ? clock(before.at) : null,
+      afterClock: after ? clock(after.at) : null,
+      distinctDays: new Set(days).size,
+      totalDays: days.length,
+      sorted: JSON.stringify(days) === JSON.stringify([...days].sort()),
+      perDay: days.reduce((acc, d) => ({ ...acc, [d]: (acc[d] || 0) + 1 }), {}),
+    }));
+  `;
+  const out = JSON.parse(
+    execFileSync(process.execPath, ['-e', script], {
+      env: { ...process.env, TZ: 'Europe/London' },
+      encoding: 'utf8',
+    }),
+  );
+
+  assert.ok(out.has, 'the days either side of the change are both planned');
+  assert.equal(
+    Math.round(out.gapHours - 24),
+    0,
+    'the instants stay a day apart: the clock change is not added to the schedule',
+  );
+  const hourOf = (clock) => Number(String(clock).split(':')[0]);
+  assert.equal(
+    hourOf(out.afterClock) - hourOf(out.beforeClock),
+    1,
+    `the wall clock must move by the hour the clocks moved (${out.beforeClock} -> ${out.afterClock})`,
+  );
+  /* Seven days were asked for, so seven dates must come back - nothing
+     collapses onto the change day or falls off the end of the week. */
+  assert.equal(out.distinctDays, 7, 'every planned date appears, once');
+  assert.ok(out.sorted, 'the plan is in date order');
+  for (const [day, count] of Object.entries(out.perDay)) {
+    assert.ok(count >= 4 && count <= 5, `${day} has a plausible number of prayers (${count})`);
+  }
+});
