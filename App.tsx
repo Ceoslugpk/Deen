@@ -110,6 +110,9 @@ import { addSearchHistory as addRecentSearch, clearSearchHistory as clearRecentS
 import { syncWidgets, syncWidgetAyah } from './src/services/widgetSync';
 import { expectedVerseCount } from './src/services/quranMeta';
 import { DEFAULT_TRANSLITERATION_EDITION } from './src/services/transliteration';
+import Constants from 'expo-constants';
+import { maybeAskForReview, noteFirstSeen, storeListingUrl } from './src/services/appReview';
+import { appReviewText } from './src/services/appReviewCopy';
 import { WORD_BY_WORD_EDITIONS, DEFAULT_WORD_BY_WORD_EDITION, wordByWordEdition } from './src/services/wordByWord';
 import { wordsWithRootInSurah, rootIdAt } from './src/services/morphology';
 import { isRtlCode } from './src/services/languages';
@@ -12774,6 +12777,17 @@ function SettingsScreen({navigation}:any){
           <Text style={[s.settingName, { flex: 1, minWidth: 0, marginHorizontal: 12 }]}>{appShareText(language, 'title')}</Text>
           {ico(rtl ? 'arrow-back' : 'arrow-forward', 17, C.chevron)}
         </Tactile>
+        {/* A tap here must always arrive somewhere. The review card can
+            decline to appear - the store enforces its own quota and does not
+            say so - so this opens the listing instead. */}
+        {!!storeListingUrl() && <Tactile testID="settings-rate-app" accessibilityRole="link"
+          accessibilityLabel={appReviewText(language, 'label')}
+          onPress={() => { const url = storeListingUrl(); if (url) void Linking.openURL(url).catch(() => undefined); }}
+          style={s.settingsRow}>
+          {ico('star', 20, C.green)}
+          <Text style={[s.settingName, { flex: 1, minWidth: 0, marginHorizontal: 12 }]}>{appReviewText(language, 'label')}</Text>
+          {ico(rtl ? 'arrow-back' : 'arrow-forward', 17, C.chevron)}
+        </Tactile>}
         <Tactile testID="settings-report-feature" accessibilityRole="link" accessibilityLabel={appFeedbackText(language, 'label')}
           {...(Platform.OS === 'web' ? { href: APP_FEEDBACK_URL, hrefAttrs: { target: '_blank', rel: 'noopener noreferrer' } } : {})}
           onPress={Platform.OS === 'web' ? undefined : () => { void openFeedback(); }}
@@ -15337,7 +15351,19 @@ useEffect(()=>{if(fontsLoaded){void loadOfflineSetup();void resumeSavedOfflineSe
    answers nothing must not be able to keep the app from painting: this runs
    once the screen is already up, and swallows its own failure, so the worst
    a broken player can do is leave the mini player silent. */
-void loadAudioSettings().then(() => new Promise<void>(resolve => setTimeout(resolve, 0)).then(() => restoreSavedSession())).catch(() => undefined);void loadHadithState();void loadTasbihState().catch(()=>undefined);void loadDownloads();void loadActivity();void loadFastingState();void loadJourneys();void loadWomensState();void loadZakatState();void loadKhatamState();void loadQadaState();void loadSadaqahState();void loadJournalState();void loadLockConfig();void loadBackupSettings();void refreshMarket();startLockWatch();startBackupWatch()}},[fontsLoaded]);if(!fontsLoaded)return <SafeAreaView style={s.safe}><Spinner/></SafeAreaView>;/* The boundary sits *outside* every provider, not just around the shell. A
+void loadAudioSettings().then(() => new Promise<void>(resolve => setTimeout(resolve, 0)).then(() => restoreSavedSession())).catch(() => undefined);(async () => {
+  try {
+    await noteFirstSeen();
+    await new Promise<void>((resolve) => setTimeout(resolve, 4000));
+    const activity = await loadActivity();
+    await maybeAskForReview({
+      version: Constants?.expoConfig?.version || '0',
+      activityDays: Object.keys(activity || {}),
+      review: require('expo-store-review'),
+    });
+  } catch { /* a review must never be the reason the app fails */ }
+})();
+void loadHadithState();void loadTasbihState().catch(()=>undefined);void loadDownloads();void loadActivity();void loadFastingState();void loadJourneys();void loadWomensState();void loadZakatState();void loadKhatamState();void loadQadaState();void loadSadaqahState();void loadJournalState();void loadLockConfig();void loadBackupSettings();void refreshMarket();startLockWatch();startBackupWatch()}},[fontsLoaded]);if(!fontsLoaded)return <SafeAreaView style={s.safe}><Spinner/></SafeAreaView>;/* The boundary sits *outside* every provider, not just around the shell. A
    provider that throws on its first render takes the whole tree with it, and
    a boundary nested inside them never sees the error — the app simply comes
    up as an empty screen with nothing to explain it. From out here the crash

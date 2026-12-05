@@ -48,7 +48,8 @@
           "resizeMode": "contain",
           "image": "./assets/splash-icon.png"
         }
-      }
+      },
+      "playStoreUrl": "https://play.google.com/store/apps/details?id=com.qashi.islamic"
     },
     "web": {
       "favicon": "./assets/favicon.png",
