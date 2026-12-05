@@ -101,7 +101,8 @@
       "@bacons/apple-targets",
       "expo-sharing",
       "expo-video",
-      "expo-background-task"
+      "expo-background-task",
+      "./plugins/withOemSettingsQueries.js"
     ]
   }
 }

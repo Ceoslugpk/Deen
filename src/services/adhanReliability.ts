@@ -22,7 +22,20 @@ import { Platform } from 'react-native';
  */
 
 /** Brands whose power manager is known to stop background work. */
-export type Brand = 'xiaomi' | 'oppo' | 'vivo' | 'huawei' | 'samsung' | 'transsion' | 'stock';
+export type Brand =
+  | 'xiaomi'
+  | 'oneplus'
+  | 'oppo'
+  | 'vivo'
+  | 'huawei'
+  | 'samsung'
+  | 'meizu'
+  | 'asus'
+  | 'sony'
+  | 'motorola'
+  | 'lenovo'
+  | 'transsion'
+  | 'stock';
 
 export type IntentTarget = {
   /** The manufacturer's manager app. */
@@ -64,10 +77,20 @@ export function brandOf(manufacturer: string | null | undefined, brand?: string 
   if (/(xiaomi|redmi|poco)/.test(value)) return 'xiaomi';
   /* Honor split from Huawei but keeps the same system manager lineage. */
   if (/(huawei|honor)/.test(value)) return 'huawei';
-  /* OnePlus runs ColorOS now; realme always did. */
-  if (/(oppo|realme|oneplus)/.test(value)) return 'oppo';
+  /* OnePlus is deliberately kept apart from OPPO and realme. It runs ColorOS
+     underneath now, but it still ships its own manager package - oneplus -
+     with a ChainLaunch screen, so folding it in with ColorOS would send those
+     users to an activity their phone answers with "not found". */
+  if (/oneplus/.test(value)) return 'oneplus';
+  /* realme always ran ColorOS; it shares OPPO's security centre. */
+  if (/(oppo|realme)/.test(value)) return 'oppo';
   if (/(vivo|iqoo)/.test(value)) return 'vivo';
   if (/samsung/.test(value)) return 'samsung';
+  if (/meizu/.test(value)) return 'meizu';
+  if (/asus/.test(value)) return 'asus';
+  if (/sony/.test(value)) return 'sony';
+  if (/motorola/.test(value)) return 'motorola';
+  if (/(lenovo|letv)/.test(value)) return 'lenovo';
   /* The group behind Tecno, Infinix and itel. */
   if (/(tecno|infinix|itel)/.test(value)) return 'transsion';
   return 'stock';
@@ -127,12 +150,85 @@ const GUIDANCE: Record<Brand, Omit<BrandGuidance, 'brand'>> = {
     /* PowerGenie counts exact alarms and punishes frequent ones. */
     alarmFrequencySensitive: true,
   },
+  oneplus: {
+    label: 'OnePlus',
+    /* Its own package and its own screen name - ChainLaunch - which is not
+       the ColorOS startup activity despite the shared foundation. */
+    targets: [
+      { packageName: 'com.oneplus.security', className: 'com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity' },
+    ],
+    steps: [
+      'Allow background activity for this app.',
+      'Turn Auto-launch on for it.',
+      'Open Recents, hold this app\'s card, and lock it.',
+    ],
+    alarmFrequencySensitive: false,
+  },
   samsung: {
     label: 'Samsung',
-    targets: [],
+    targets: [
+      { packageName: 'com.samsung.android.lool', className: 'com.samsung.android.sm.ui.battery.BatteryActivity' },
+      { packageName: 'com.samsung.android.lool', className: 'com.samsung.android.sm.battery.ui.BatteryActivity' },
+      /* The China-firmware build uses a different package entirely. */
+      { packageName: 'com.samsung.android.sm_cn', className: 'com.samsung.android.sm.ui.battery.BatteryActivity' },
+    ],
     steps: [
       'Set this app\'s battery usage to "Unrestricted".',
       'Turn off "Put unused apps to sleep".',
+    ],
+    alarmFrequencySensitive: false,
+  },
+  meizu: {
+    label: 'Meizu',
+    /* Flyme is rated among the most aggressive, alongside Huawei. */
+    targets: [
+      { packageName: 'com.meizu.safe', className: 'com.meizu.safe.permission.SmartBGActivity' },
+    ],
+    steps: [
+      'Allow this app to run in the background in the phone manager.',
+      'Turn off any power saving that applies to it.',
+    ],
+    alarmFrequencySensitive: true,
+  },
+  asus: {
+    label: 'Asus',
+    targets: [
+      { packageName: 'com.asus.mobilemanager', className: 'com.asus.mobilemanager.autostart.AutoStartActivity' },
+      { packageName: 'com.asus.mobilemanager', className: 'com.asus.mobilemanager.powersaver.PowerSaverSettings' },
+    ],
+    steps: [
+      'Turn Auto-start on for this app.',
+      'Set its power saving to unrestricted.',
+    ],
+    alarmFrequencySensitive: false,
+  },
+  sony: {
+    label: 'Sony',
+    /* Stamina is milder than the Chinese ROMs but still suspends apps. */
+    targets: [],
+    steps: [
+      'Set this app\'s battery usage to "Unrestricted".',
+      'Add it to the Stamina exceptions.',
+    ],
+    alarmFrequencySensitive: false,
+  },
+  motorola: {
+    label: 'Motorola',
+    targets: [],
+    steps: [
+      'Set this app\'s battery usage to "Unrestricted".',
+      'Turn off battery optimisation for it.',
+    ],
+    alarmFrequencySensitive: false,
+  },
+  lenovo: {
+    label: 'Lenovo',
+    targets: [
+      { packageName: 'com.lenovo.powersetting', className: 'com.lenovo.powersetting.PowerSettingActivity' },
+    ],
+    steps: [
+      'Turn auto-start on for this app.',
+      'Set its power saving to unrestricted.',
     ],
     alarmFrequencySensitive: false,
   },
