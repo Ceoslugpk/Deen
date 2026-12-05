@@ -330,3 +330,32 @@ test('a first run is not mistaken for an update', () => {
     storedAppVersion: null, currentAppVersion: '2.0.0',
   }), false);
 });
+
+test('the fired list is never wiped by a re-schedule', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const source = fs.readFileSync(
+    path.resolve(__dirname, '../plugins/adhan-alarm/android/AdhanAlarmModule.kt'),
+    'utf8',
+  );
+  /* The schedule is rewritten every time the app opens. Clearing the fired
+     list there erased the evidence that yesterday's Fajr sounded, after which
+     a prayer that never happened looked fine and one that did looked missed. */
+  assert.doesNotMatch(source, /putString\(KEY_FIRED,\s*"\[\]"\)/);
+});
+
+test('the Kotlin that reads the evidence imports what it uses', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const read = (name) => fs.readFileSync(path.resolve(__dirname, `../plugins/adhan-alarm/android/${name}`), 'utf8');
+
+  const module_ = read('AdhanAlarmModule.kt');
+  /* JSONObject was used but never imported, which only fails at build time on
+     a device - the one place this workspace cannot compile. */
+  if (/\bJSONObject\b/.test(module_)) {
+    assert.match(module_, /import org\.json\.JSONObject/, 'JSONObject must be imported');
+  }
+  if (/\bJSONArray\b/.test(module_)) {
+    assert.match(module_, /import org\.json\.JSONArray/, 'JSONArray must be imported');
+  }
+});

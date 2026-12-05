@@ -11,6 +11,7 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Hands prayer times to the operating system as exact alarms.
@@ -85,8 +86,13 @@ class AdhanAlarmModule(private val reactContext: ReactApplicationContext) :
                 .putString(KEY_SCHEDULE, scheduleJson)
                 .putInt(KEY_NEXT_INDEX, items.length())
                 .putString(KEY_PENDING, pending.toString())
-                .putString(KEY_FIRED, "[]")
                 .apply()
+            /* KEY_FIRED is deliberately NOT cleared here. The schedule is
+               rewritten every time the app opens, and wiping the fired list
+               each time would erase the only evidence that yesterday's Fajr
+               sounded - after which a genuinely missed prayer would look fine,
+               and a fresh one would look missed. The list trims itself to the
+               newest sixteen in recordFired(). */
 
             for (i in 0 until items.length()) {
                 val item = items.optJSONObject(i) ?: continue
