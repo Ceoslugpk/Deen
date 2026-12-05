@@ -82,9 +82,13 @@ try {
  */
 export async function getBatteryOptimizationState(): Promise<BatteryState> {
   if (Platform.OS !== 'android') return 'notNeeded';
-  /* Asked once and never answerable, so the ask is what we remember. See the
-     note on ASKED_KEY: the alternative is a button that never goes away. */
-  if (await hasAsked()) return 'exempt';
+  /* Asking once and then reporting 'exempt' forever was a lie: it claimed a
+     state that was never checked, and it could not notice the person revoking
+     the exemption, a manufacturer's manager killing the app, or Xiaomi
+     resetting autostart on a firmware update. The ask is still remembered, so
+     the prompt does not return on every launch, but the answer is now read
+     from the system every time it is asked for. */
+  if (await hasAsked() && (await readViaIntent()) === 'exempt') return 'exempt';
   try {
     const PowerManager = (globalThis as any).PowerManager;
     // `isIgnoringBatteryOptimizations` needs the PowerManager, which React

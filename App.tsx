@@ -95,6 +95,8 @@ import {
 import * as Notifications from 'expo-notifications';
 import { addNotificationReceivedListener, addNotificationResponseReceivedListener, type NotificationResponse } from 'expo-notifications';
 import { getBatteryOptimizationState, openBatterySettings, requestBatteryExemption, type BatteryState } from './src/services/batteryOptimization';
+import { adhanTrustworthy, currentBrandForUi, guidanceFor as adhanGuidance, needsOemSetup, type Brand } from './src/services/adhanReliability';
+import { openReliabilitySettings } from './src/services/oemSettings';
 import { copyFeedback, issueLabel, loadReports, markReportSent } from './src/services/reportService';
 import { computeMushafLayout } from './src/services/mushafLayout';
 import { mushafPageLines } from './src/services/mushafPageData';
@@ -8904,6 +8906,7 @@ function NotificationScreen({navigation}:any){const {rtl,language}=useLanguage()
   const[working,setWorking]=useState(false);
   const[queued,setQueued]=useState(0);
   const[battery,setBattery]=useState<BatteryState>('unknown');
+  const brand=currentBrandForUi();
   const[toast,setToast]=useState('');
   const toastDone=useCallback(()=>setToast(''),[]);
   /* Whether the real recording will sound, so the screen can say so instead
@@ -9100,14 +9103,36 @@ function NotificationScreen({navigation}:any){const {rtl,language}=useLanguage()
             <Text style={s.sourceTitle}>
               {battery==='exempt'?T('Protected from battery saving'):T('Battery saving may delay the adhan')}
             </Text>
+            {/* Being exempt from Android's own battery saver is only half of
+                it. On MIUI, ColorOS, OriginOS, EMUI and One UI there is a
+                second power manager that can stop the app outright, and the
+                generic Android switch does nothing to it. So the steps below
+                name this phone's actual switches, and the button opens this
+                phone's actual settings screen. */}
             <Text style={s.sourceBody}>
               {battery==='exempt'
                 ? T('Android will not delay this app’s reminders while it is saving power.')
                 : T('Android sometimes delays alarms for apps it thinks are idle, which can make the adhan arrive late. Exempting this app takes one tap.')}
             </Text>
+            {needsOemSetup(brand)&&<View style={{marginTop:8}}>
+              <Text style={s.sourceBody}>
+                {T('This phone has its own battery manager as well. All of these need to be on:')}
+              </Text>
+              {adhanGuidance(brand).steps.map((step,index)=><Text key={step} style={[s.sourceBody,{marginTop:4}]}>{`${index+1}. ${step}`}</Text>)}
+            </View>}
             {battery!=='exempt'&&<Pressable
               accessibilityLabel={T('Fix now')}
-              onPress={async()=>{const shown=await requestBatteryExemption();if(shown===false)Alert.alert(T('Not available'),T('This device does not offer the exemption dialog. You can still change it from the Android battery settings.'));void getBatteryOptimizationState().then(setBattery)}}
+              onPress={async()=>{
+                /* The manufacturer's own manager first: that is the screen that
+                   actually decides whether a prayer fires on this phone. The
+                   Android exemption is asked for afterwards, in that order,
+                   because on MIUI and ColorOS the exemption alone changes
+                   nothing - and asking for it first sends people to a page
+                   where the missing switch does not exist. */
+                const opened=await openReliabilitySettings(brand);
+                const shown=await requestBatteryExemption();
+                if(!opened&&shown===false)Alert.alert(T('Not available'),T('This device does not offer the exemption dialog. You can still change it from the Android battery settings.'));
+                void getBatteryOptimizationState().then(setBattery)}}
               style={[s.primarySmall,{marginTop:10}]}>
               <Text style={s.primaryText}>{T('Fix now')}</Text>
             </Pressable>}
