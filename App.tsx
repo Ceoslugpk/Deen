@@ -99,6 +99,8 @@ import { adhanTrustworthy, currentBrandForUi, guidanceFor as adhanGuidance, need
 import { openReliabilitySettings } from './src/services/oemSettings';
 import { readAdhanEvidence } from './src/services/adhanAlarm';
 import { missedAdhans, adhanHealth } from './src/services/adhanReliability';
+import { planAdhans, todaysPrayers } from './src/services/adhanPlanning';
+import { computeDayDates } from './src/services/prayerTimes';
 import { copyFeedback, issueLabel, loadReports, markReportSent } from './src/services/reportService';
 import { computeMushafLayout } from './src/services/mushafLayout';
 import { mushafPageLines } from './src/services/mushafPageData';
@@ -8936,8 +8938,12 @@ function NotificationScreen({navigation}:any){const {rtl,language}=useLanguage()
     try{
       const value=await managedPrayerSnapshot(location,settings);
       const position=await loadReadingPosition().catch(()=>null);
+      const futureAdhans=planAdhans({from:new Date(),timesFor:(day)=>computeDayDates(
+        location.latitude,location.longitude,day,settings.calculationMethod,
+        settings.madhab==='hanafi'?'hanafi':'shafi')});
       const result=await schedulePrayerNotifications(value.snapshot,settings,language,
-        position?{surahId:position.surahId,verseKey:position.verseKey,label:`${position.surahName} ${position.verseKey}`}:null);
+        position?{surahId:position.surahId,verseKey:position.verseKey,label:`${position.surahName} ${position.verseKey}`}:null,
+        futureAdhans);
       setQueued(await getScheduledCount());
       setAudio(result.adhanAudio);
       setToast(result.unsupported
@@ -15315,10 +15321,27 @@ function AppShell() {
     try {
       const value = await managedPrayerSnapshot(loc, worn);
       const position = await loadReadingPosition().catch(() => null);
+      /* The alarm list covers the coming week, not just today. Today's own
+         snapshot only knows today's times, and nothing rebuilt the schedule
+         in the background - so a day without opening the app had no adhan at
+         all, which on a phone looks exactly like a manufacturer killing it.
+         Each future day is worked out from the same calculation rather than
+         by adding a day to today's clock times, because the times move. */
+      const futureAdhans = planAdhans({
+        from: new Date(),
+        timesFor: (day) => {
+          const times = computeDayDates(
+            loc.latitude, loc.longitude, day,
+            worn.calculationMethod, worn.madhab === 'hanafi' ? 'hanafi' : 'shafi',
+          );
+          return times;
+        },
+      });
       await schedulePrayerNotifications(
         value.snapshot, worn, lang,
         position ? { surahId: position.surahId, verseKey: position.verseKey,
                      label: `${position.surahName} ${position.verseKey}` } : null,
+        futureAdhans,
       );
     } catch {
       /* A pass that cannot be made costs the next reminder, not this screen:

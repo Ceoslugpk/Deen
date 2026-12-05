@@ -797,13 +797,24 @@ async function scheduleAndLog(request: Notifications.NotificationRequestInput) {
  */
 const scheduleQueue = createSerialQueue<ScheduleResult>();
 
+/**
+ * Adhans for the days after today.
+ *
+ * Optional, and deliberately separate from `snapshot`: the snapshot carries
+ * today's clock strings only, so the days beyond it have to be planned from
+ * the prayer calculation rather than extrapolated. When absent, the schedule
+ * is laid down for today alone, exactly as before.
+ */
+export type FutureAdhan = { at: number; prayerName: string };
+
 export function schedulePrayerNotifications(
   snapshot: PrayerSnapshot,
   settings: WorshipSettings,
   rtl: string | boolean = false,
   reading?: PendingReading | null,
+  futureAdhans: FutureAdhan[] = [],
 ): Promise<ScheduleResult> {
-  return scheduleQueue(() => rebuildSchedule(snapshot, settings, rtl, reading));
+  return scheduleQueue(() => rebuildSchedule(snapshot, settings, rtl, reading, futureAdhans));
 }
 
 async function rebuildSchedule(
@@ -811,6 +822,7 @@ async function rebuildSchedule(
   settings: WorshipSettings,
   rtl: string | boolean = false,
   reading?: PendingReading | null,
+  futureAdhans: FutureAdhan[] = [],
 ): Promise<ScheduleResult> {
   if (Platform.OS === 'web') return { scheduled: 0, unsupported: true, adhans: 0, adhanAudio: NO_AUDIO };
   pending = [];
@@ -1007,6 +1019,32 @@ async function rebuildSchedule(
         trigger: dailyTrigger(at.getHours(), at.getMinutes(), CHANNEL_DAILY),
       });
       scheduled++;
+    }
+  }
+
+  /* The days after today. Only the sounding alarm is laid down here: the
+     notifications in the loop above address today's snapshot and would need a
+     snapshot per day to be repeated, while the alarm is what actually makes a
+     sound and what has to survive a closed app. A prayer switched off is
+     skipped, and a recording that is not on the device with it. */
+  {
+    const nowMs = Date.now();
+    for (const entry of futureAdhans) {
+      if (!(entry.at > nowMs)) continue;
+      if (!settings.adhanEnabled?.[entry.prayerName]) continue;
+      const track = adhanTrackFor(entry.prayerName, settings);
+      if (Platform.OS === 'ios') {
+        /* iOS has no alarm of this kind; its notification sound is bundled
+           and cannot be scheduled from here without a snapshot. */
+        continue;
+      }
+      if (!isAdhanCached(track)) { recordingMissing = true; continue; }
+      alarmEntries.push({
+        at: entry.at,
+        prayerName: entry.prayerName,
+        trackId: track.id,
+        title: prayerName(rtl, entry.prayerName),
+      });
     }
   }
 
