@@ -33,6 +33,15 @@ class AdhanAlarmModule(private val reactContext: ReactApplicationContext) :
         const val EXTRA_TITLE = "title"
         const val EXTRA_PRAYER = "prayer"
 
+        /* What was meant to fire, and what did.
+           The pending list is the plan written when the schedule was handed
+           over; the fired list is what the alarm receiver actually saw go off.
+           Comparing them on the next launch is the only way to notice that a
+           prayer never happened, because the manufacturer's power manager
+           reports nothing to anyone. */
+        const val KEY_PENDING = "pending"
+        const val KEY_FIRED = "fired"
+
         /** One alarm per prayer, so each has a stable id to cancel by. */
         fun requestCodeFor(prayer: String): Int = 9000 + (prayer.hashCode() and 0x00FFFF)
     }
@@ -62,9 +71,21 @@ class AdhanAlarmModule(private val reactContext: ReactApplicationContext) :
             // Any alarm from a previous schedule is dropped first, so a prayer
             // that has been switched off does not keep sounding.
             cancelInternal(manager)
+            /* The plan is kept as {at, prayer} only - the file path is no use
+               to the check and the list has to survive a reboot that drops the
+               schedule. Trimmed to the same size as the fired list. */
+            val pending = JSONArray()
+            for (i in 0 until items.length()) {
+                val item = items.optJSONObject(i) ?: continue
+                pending.put(JSONObject().put("prayer", item.optString("prayer")).put("at", item.optLong("at")))
+            }
+            while (pending.length() > 16) pending.remove(0)
+
             prefs.edit()
                 .putString(KEY_SCHEDULE, scheduleJson)
                 .putInt(KEY_NEXT_INDEX, items.length())
+                .putString(KEY_PENDING, pending.toString())
+                .putString(KEY_FIRED, "[]")
                 .apply()
 
             for (i in 0 until items.length()) {
@@ -163,6 +184,29 @@ class AdhanAlarmModule(private val reactContext: ReactApplicationContext) :
                 manager.cancel(pending)
                 pending.cancel()
             }
+        }
+    }
+
+    /**
+     * What was meant to fire and what did, for the check on the next launch.
+     *
+     * Answers a JSON object { pending: [{prayer, at}], fired: [{prayer, at}] }.
+     * Both are empty when nothing has been scheduled or the alarm module has
+     * never run - which is the honest answer, not an error.
+     */
+    @ReactMethod
+    fun evidence(promise: Promise) {
+        try {
+            val pending = prefs.getString(KEY_PENDING, null)
+            val fired = prefs.getString(KEY_FIRED, null)
+            promise.resolve(
+                JSONObject()
+                    .put("pending", if (pending.isNullOrBlank()) JSONArray() else JSONArray(pending))
+                    .put("fired", if (fired.isNullOrBlank()) JSONArray() else JSONArray(fired))
+                    .toString(),
+            )
+        } catch (error: Throwable) {
+            promise.reject("evidence_failed", error)
         }
     }
 }

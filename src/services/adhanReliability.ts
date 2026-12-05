@@ -295,3 +295,78 @@ export function adhanTrustworthy(options: {
   if (needsOemSetup(options.brand) && !options.oemSetupConfirmed) return false;
   return true;
 }
+
+/* ---------------------------------------------------------------------------
+ * Did the adhan actually happen?
+ *
+ * Nothing above the platform reports a manufacturer's kill: no callback, no
+ * broadcast, no log entry. The alarm receiver on the native side writes down
+ * each prayer it saw fire, and the schedule writes down each prayer it planned.
+ * Comparing the two is the only evidence available - and it is enough, because
+ * a prayer that was planned, is now past, and has no firing to show for it did
+ * not sound.
+ * ------------------------------------------------------------------------- */
+
+export type PrayerMoment = { prayer: string; at: number };
+
+/** How late a firing may be recorded and still count as that prayer. */
+const LATE_WINDOW_MS = 60 * 60 * 1000;
+
+/**
+ * Prayer times that passed without firing.
+ *
+ * Deliberately forgiving about lateness: an alarm can be a few minutes late on
+ * a busy phone and still have done its job. Only a prayer with no firing at
+ * all, once it is an hour past, is called missed.
+ */
+export function missedAdhans(options: {
+  pending: PrayerMoment[];
+  fired: PrayerMoment[];
+  now: number;
+}): PrayerMoment[] {
+  const { pending, fired, now } = options;
+  return pending.filter((moment) => {
+    if (moment.at > now - LATE_WINDOW_MS) return false;
+    return !fired.some(
+      (entry) =>
+        entry.prayer === moment.prayer &&
+        Math.abs(entry.at - moment.at) <= LATE_WINDOW_MS,
+    );
+  });
+}
+
+/**
+ * Whether a missed prayer is worth telling someone about.
+ *
+ * One missed adhan is worth a mention. A pattern of them - which is what a
+ * manufacturer's power manager produces - is worth saying plainly. Returning
+ * a count rather than a boolean lets the screen choose the sentence, and keeps
+ * the decision out of the UI.
+ */
+export function adhanHealth(missed: PrayerMoment[]): 'fine' | 'one' | 'pattern' {
+  if (missed.length === 0) return 'fine';
+  return missed.length === 1 ? 'one' : 'pattern';
+}
+
+/**
+ * Whether a firmware or app update may have quietly undone the setup.
+ *
+ * Xiaomi, OnePlus, Samsung and others reset autostart and battery allowlists
+ * after an over-the-air update, without telling anyone. Nothing can query the
+ * manufacturer's list, so the honest move is to notice the version changed and
+ * ask the person to check the switches again rather than assume they survived.
+ */
+export function updateMayHaveResetSetup(options: {
+  brand: Brand;
+  storedSystemVersion: string | null;
+  currentSystemVersion: string;
+  storedAppVersion: string | null;
+  currentAppVersion: string;
+}): boolean {
+  if (options.brand === 'stock') return false;
+  const systemChanged =
+    options.storedSystemVersion !== null && options.storedSystemVersion !== options.currentSystemVersion;
+  const appChanged =
+    options.storedAppVersion !== null && options.storedAppVersion !== options.currentAppVersion;
+  return systemChanged || appChanged;
+}

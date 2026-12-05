@@ -203,3 +203,130 @@ test('every brand resolves to a guidance entry rather than falling through', () 
     assert.ok(guidance.brand === brand);
   }
 });
+
+/* ---------- did the adhan actually happen? ---------- */
+
+const HOUR = 3600_000;
+const NOW = Date.UTC(2026, 5, 1, 12, 0, 0);
+const at = (hoursAgo) => NOW - hoursAgo * HOUR;
+
+test('a prayer with no firing of its own is reported missed', () => {
+  const { missedAdhans } = loader()('src/services/adhanReliability.ts');
+  const missed = missedAdhans({
+    pending: [{ prayer: 'Fajr', at: at(6) }, { prayer: 'Dhuhr', at: at(1) }],
+    fired: [{ prayer: 'Dhuhr', at: at(1) }],
+    now: NOW,
+  });
+  assert.deepEqual(missed.map((m) => m.prayer), ['Fajr']);
+});
+
+test('a slightly late alarm still counts as having fired', () => {
+  const { missedAdhans } = loader()('src/services/adhanReliability.ts');
+  /* A busy phone can deliver a few minutes late and still have done its job. */
+  const missed = missedAdhans({
+    pending: [{ prayer: 'Fajr', at: at(6) }],
+    fired: [{ prayer: 'Fajr', at: at(6) + 8 * 60_000 }],
+    now: NOW,
+  });
+  assert.equal(missed.length, 0, 'eight minutes late is still the adhan');
+});
+
+test('a firing for a different prayer does not cover for a missing one', () => {
+  const { missedAdhans } = loader()('src/services/adhanReliability.ts');
+  const missed = missedAdhans({
+    pending: [{ prayer: 'Fajr', at: at(6) }, { prayer: 'Dhuhr', at: at(1) }],
+    fired: [{ prayer: 'Fajr', at: at(1) }],   // right moment, wrong prayer
+    now: NOW,
+  });
+  assert.deepEqual(missed.map((m) => m.prayer).sort(), ['Dhuhr', 'Fajr']);
+});
+
+test('a prayer that is only just due is not called missed', () => {
+  const { missedAdhans } = loader()('src/services/adhanReliability.ts');
+  /* Judging a prayer the moment it falls due would blame the phone for the
+     second hand. The grace period is an hour. */
+  const missed = missedAdhans({
+    pending: [{ prayer: 'Asr', at: at(0.2) }],
+    fired: [],
+    now: NOW,
+  });
+  assert.equal(missed.length, 0);
+});
+
+test('no evidence at all is not the same as nothing missed', () => {
+  const { missedAdhans } = loader()('src/services/adhanReliability.ts');
+  /* The caller gets null from readAdhanEvidence when the native module is
+     absent; it must not be turned into an empty "all fine". */
+  assert.deepEqual(missedAdhans({ pending: [], fired: [], now: NOW }), []);
+});
+
+test('one miss is a mention, several is a pattern', () => {
+  const { adhanHealth } = loader()('src/services/adhanReliability.ts');
+  assert.equal(adhanHealth([]), 'fine');
+  assert.equal(adhanHealth([{ prayer: 'Fajr', at: 1 }]), 'one');
+  assert.equal(adhanHealth([{ prayer: 'Fajr', at: 1 }, { prayer: 'Dhuhr', at: 2 }]), 'pattern');
+});
+
+test('the native receiver records a firing before the service starts', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const receiver = fs.readFileSync(
+    path.resolve(__dirname, '../plugins/adhan-alarm/android/AdhanAlarmReceiver.kt'),
+    'utf8',
+  );
+  const record = receiver.indexOf('recordFired(context, prayer)');
+  const start = receiver.indexOf('startForegroundService(service)');
+  assert.ok(record > 0, 'the receiver writes down what fired');
+  /* Written first, because the service can be killed mid-play. */
+  assert.ok(record < start, 'recorded before the service is started');
+
+  const module_ = fs.readFileSync(
+    path.resolve(__dirname, '../plugins/adhan-alarm/android/AdhanAlarmModule.kt'),
+    'utf8',
+  );
+  assert.match(module_, /fun evidence\(promise: Promise\)/, 'evidence is exposed to JS');
+  assert.match(module_, /KEY_PENDING/, 'the plan is kept alongside what fired');
+});
+
+test('a firmware update re-opens the question on brands that reset their lists', () => {
+  const { updateMayHaveResetSetup } = loader()('src/services/adhanReliability.ts');
+
+  /* Xiaomi resets autostart after an OTA. Assuming the old setting survived
+     is how a person stops getting Fajr without ever being told. */
+  assert.equal(updateMayHaveResetSetup({
+    brand: 'xiaomi',
+    storedSystemVersion: 'Android 15', currentSystemVersion: 'Android 16',
+    storedAppVersion: '2.0.0', currentAppVersion: '2.0.0',
+  }), true);
+
+  assert.equal(updateMayHaveResetSetup({
+    brand: 'oneplus',
+    storedSystemVersion: 'ColorOS 15', currentSystemVersion: 'ColorOS 15',
+    storedAppVersion: '2.0.0', currentAppVersion: '2.1.0',
+  }), true, 'an app update resets them too');
+
+  assert.equal(updateMayHaveResetSetup({
+    brand: 'xiaomi',
+    storedSystemVersion: 'Android 16', currentSystemVersion: 'Android 16',
+    storedAppVersion: '2.0.0', currentAppVersion: '2.0.0',
+  }), false, 'nothing changed, nothing to re-check');
+});
+
+test('a stock phone is never asked again for an update', () => {
+  const { updateMayHaveResetSetup } = loader()('src/services/adhanReliability.ts');
+  assert.equal(updateMayHaveResetSetup({
+    brand: 'stock',
+    storedSystemVersion: 'Android 15', currentSystemVersion: 'Android 16',
+    storedAppVersion: '2.0.0', currentAppVersion: '3.0.0',
+  }), false, 'there is no manufacturer list to lose');
+});
+
+test('a first run is not mistaken for an update', () => {
+  const { updateMayHaveResetSetup } = loader()('src/services/adhanReliability.ts');
+  /* Nothing stored yet means nothing was lost. */
+  assert.equal(updateMayHaveResetSetup({
+    brand: 'xiaomi',
+    storedSystemVersion: null, currentSystemVersion: 'Android 16',
+    storedAppVersion: null, currentAppVersion: '2.0.0',
+  }), false);
+});

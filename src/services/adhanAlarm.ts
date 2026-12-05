@@ -36,6 +36,8 @@ type AlarmBridge = {
   cancel(): Promise<boolean>;
   /** Whether exact alarms are allowed on this device right now. */
   canScheduleExact(): Promise<boolean>;
+  /** What was planned and what fired, as JSON. The only evidence of a kill. */
+  evidence(): Promise<string>;
 };
 
 /**
@@ -55,6 +57,7 @@ function bridge(): AlarmBridge | null {
       schedule: (itemsJson) => mod.schedule(itemsJson),
       cancel: () => mod.cancel(),
       canScheduleExact: () => mod.canScheduleExact(),
+      evidence: () => mod.evidence(),
     };
   } catch {
     return null;
@@ -119,4 +122,29 @@ export async function canScheduleExactAlarms(): Promise<boolean> {
   const native = bridge();
   if (!native) return false;
   try { return await native.canScheduleExact(); } catch { return false; }
+}
+
+/**
+ * What the native alarm module recorded: what it planned, and what it fired.
+ *
+ * Answers null wherever the module is absent - the web, iOS, Expo Go - because
+ * "no evidence" and "nothing was missed" are not the same thing and must not
+ * be confused by the caller.
+ */
+export async function readAdhanEvidence(): Promise<{
+  pending: { prayer: string; at: number }[];
+  fired: { prayer: string; at: number }[];
+} | null> {
+  const bridgeModule = bridge();
+  if (!bridgeModule) return null;
+  try {
+    const raw = await bridgeModule.evidence();
+    const parsed = JSON.parse(String(raw));
+    return {
+      pending: Array.isArray(parsed?.pending) ? parsed.pending : [],
+      fired: Array.isArray(parsed?.fired) ? parsed.fired : [],
+    };
+  } catch {
+    return null;
+  }
 }

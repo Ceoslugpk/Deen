@@ -97,6 +97,8 @@ import { addNotificationReceivedListener, addNotificationResponseReceivedListene
 import { getBatteryOptimizationState, openBatterySettings, requestBatteryExemption, type BatteryState } from './src/services/batteryOptimization';
 import { adhanTrustworthy, currentBrandForUi, guidanceFor as adhanGuidance, needsOemSetup, type Brand } from './src/services/adhanReliability';
 import { openReliabilitySettings } from './src/services/oemSettings';
+import { readAdhanEvidence } from './src/services/adhanAlarm';
+import { missedAdhans, adhanHealth } from './src/services/adhanReliability';
 import { copyFeedback, issueLabel, loadReports, markReportSent } from './src/services/reportService';
 import { computeMushafLayout } from './src/services/mushafLayout';
 import { mushafPageLines } from './src/services/mushafPageData';
@@ -8907,6 +8909,17 @@ function NotificationScreen({navigation}:any){const {rtl,language}=useLanguage()
   const[queued,setQueued]=useState(0);
   const[battery,setBattery]=useState<BatteryState>('unknown');
   const brand=currentBrandForUi();
+  /* Read once when this screen opens. Deliberately not on a timer: a phone
+     that has been killed has nothing to poll, and asking repeatedly would be
+     the nag this is meant not to be. */
+  const[missedAdhansFound,setMissedAdhans]=useState<{prayer:string;at:number}[]>([]);
+  useEffect(()=>{let live=true;
+    void readAdhanEvidence().then((evidence)=>{
+      if(!live||!evidence)return;
+      setMissedAdhans(missedAdhans({ ...evidence, now: Date.now() }));
+    }).catch(()=>undefined);
+    return()=>{live=false};
+  },[]);
   const[toast,setToast]=useState('');
   const toastDone=useCallback(()=>setToast(''),[]);
   /* Whether the real recording will sound, so the screen can say so instead
@@ -9114,6 +9127,22 @@ function NotificationScreen({navigation}:any){const {rtl,language}=useLanguage()
                 ? T('Android will not delay this app’s reminders while it is saving power.')
                 : T('Android sometimes delays alarms for apps it thinks are idle, which can make the adhan arrive late. Exempting this app takes one tap.')}
             </Text>
+            {/* The one honest measure. No API reports a manufacturer's kill,
+                but a prayer that was planned, is now well past, and has no
+                firing to show for it did not sound. Shown as a fact about
+                this phone, not as a failing of the person reading it. */}
+            {adhanHealth(missedAdhansFound)!=='fine'&&<View style={{marginTop:10}}>
+              <Text style={s.sourceTitle}>
+                {adhanHealth(missedAdhansFound)==='one'
+                  ? T('One adhan did not play')
+                  : T('Adhans have been missing')}
+              </Text>
+              <Text style={s.sourceBody}>
+                {adhanHealth(missedAdhansFound)==='one'
+                  ? T('The reminder was set, but no sound played at that time. The switches below are the usual reason.')
+                  : T('Several reminders were set and did not play. On this phone that almost always means its battery manager is stopping the app.')}
+              </Text>
+            </View>}
             {needsOemSetup(brand)&&<View style={{marginTop:8}}>
               <Text style={s.sourceBody}>
                 {T('This phone has its own battery manager as well. All of these need to be on:')}

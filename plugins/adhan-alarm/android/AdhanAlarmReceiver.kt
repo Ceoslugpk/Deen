@@ -29,6 +29,13 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                 val prayer = intent.getStringExtra(AdhanAlarmModule.EXTRA_PRAYER) ?: "prayer"
                 if (file.isNullOrBlank()) return
 
+                /* Written before the service starts, because the service can be
+                   killed while it is playing. This line is the only proof the
+                   alarm ever reached us: nothing above the platform reports a
+                   manufacturer's kill, so a prayer with no entry here is the
+                   one signal that it did not happen. */
+                recordFired(context, prayer)
+
                 val service = Intent(context, AdhanAlarmService::class.java).apply {
                     putExtra(AdhanAlarmModule.EXTRA_FILE, file)
                     putExtra(AdhanAlarmModule.EXTRA_TITLE, title)
@@ -89,6 +96,21 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             }
         } catch (error: Exception) {
             Log.e(TAG, "reschedule failed", error)
+        }
+    }
+
+    /** Appends the prayer to the fired list, keeping the newest entries only. */
+    private fun recordFired(context: Context, prayer: String) {
+        try {
+            val prefs = context.getSharedPreferences(AdhanAlarmModule.PREFS, Context.MODE_PRIVATE)
+            val existing = prefs.getString(AdhanAlarmModule.KEY_FIRED, null)
+            val list = if (existing.isNullOrBlank()) org.json.JSONArray() else org.json.JSONArray(existing)
+            list.put(org.json.JSONObject().put("prayer", prayer).put("at", System.currentTimeMillis()))
+            /* Sixteen is more than a day of prayers and keeps the file small. */
+            while (list.length() > 16) list.remove(0)
+            prefs.edit().putString(AdhanAlarmModule.KEY_FIRED, list.toString()).apply()
+        } catch (_: Throwable) {
+            /* Recording a firing must never stop the adhan from playing. */
         }
     }
 }
