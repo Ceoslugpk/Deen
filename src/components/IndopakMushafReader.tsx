@@ -37,12 +37,15 @@ type Props = {
   colors: Record<string, string>; dark: boolean; language: string; rtl: boolean; initialPage?: number;
   icon: (name: string, size: number, color: string) => React.ReactNode;
   focusMode: boolean; onFocusModeChange: (value: boolean) => void;
+  /** Called on every touch, pan and page turn. The host uses it to keep the
+   * screen on while the reader is being read, so it must stay cheap. */
+  onActivity?: () => void;
   onPlayVerse: (key: string, chapter: IndopakChapter) => void;
   onOpenVerse: (key: string, chapter: IndopakChapter) => void;
 };
 
 /** All scripture, page layout and typography are local. Audio/translation actions use the existing app. */
-export function IndopakMushafReader({ colors: C, dark, language, rtl, icon, initialPage, focusMode, onFocusModeChange, onPlayVerse, onOpenVerse }: Props) {
+export function IndopakMushafReader({ colors: C, dark, language, rtl, icon, initialPage, focusMode, onActivity, onFocusModeChange, onPlayVerse, onOpenVerse }: Props) {
   const frame = useSafeContentFrame();
   const still = useCalmMotion();
   const focused = useIsFocused(), recitingVerse = useIndopakRecitation();
@@ -138,7 +141,12 @@ export function IndopakMushafReader({ colors: C, dark, language, rtl, icon, init
     scrollCorrection.current = { ...target, page: latest.current.page };
     applyScrollCorrection();
   }, [applyScrollCorrection]);
-  const userPanning = useCallback(() => { scrollCorrection.current = null; }, []);
+  const userPanning = useCallback(() => {
+    scrollCorrection.current = null;
+    /* Every pan, swipe and page turn comes through here, which makes it the
+       one place worth telling the host that somebody is reading. */
+    onActivity?.();
+  }, [onActivity]);
   useEffect(() => {
     let live = true;
     loadIndopakState().then(value => {

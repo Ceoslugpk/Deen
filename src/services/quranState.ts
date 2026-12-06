@@ -63,6 +63,18 @@ export type QuranPreferences = {
   showVerseConnections: boolean;
 
   /**
+   * Whether the screen stays on while a surah is open.
+   *
+   * On by default. The phone's screen timeout cannot tell reading from
+   * idleness - a person following the mushaf with their eyes is doing nothing
+   * the system can see - so without this the screen goes dark mid-surah. It
+   * only suppresses the idle timer: the power button still locks, and the
+   * screen sleeps as usual once the reader is left, or after ten still minutes
+   * on one page.
+   */
+  keepScreenAwake: boolean;
+
+  /**
    * How the mushaf page is ruled.
    *
    * 'madani' sets the page at fifteen lines the way the printed Madinah mushaf
@@ -140,6 +152,7 @@ export const DEFAULT_TRANSLATION_EDITION = WORKER_DEFAULT_TRANSLATION.translatio
 export const DEFAULTS: QuranPreferences = {
   translationAppLanguage: null,
   focusMode: false,
+  keepScreenAwake: true,
   mushafMarkers: { juz: true, hizb: true, rub: true, nisf: true, thuluth: true },
   showVerseConnections: true,
   mushafLayout: 'madani',
