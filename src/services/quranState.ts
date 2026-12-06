@@ -117,6 +117,7 @@ const K = {
   prefs: '@deen/quran/preferences/v1', bookmarks: '@deen/quran/bookmarks/v1', notes: '@deen/quran/notes/v1',
   position: '@deen/quran/position/v1', recent: '@deen/quran/recent/v1', searches: '@deen/quran/searches/v1',
   hifz: '@deen/quran/hifz/v1', plan: '@deen/quran/plan/v1', vocabulary: '@deen/quran/vocabulary/v1',
+  hifzReviews: '@deen/quran/hifz-reviews/v1',
 };
 /**
  * The translation everyone starts on.
@@ -193,6 +194,21 @@ export async function removeSearchHistory(query:string){const next=(await loadSe
 export async function clearSearchHistory(){await write(K.searches,[])}
 export async function loadHifz(){return read<Record<number,HifzStatus>>(K.hifz,{})}
 export async function saveHifz(value:Record<number,HifzStatus>){return write(K.hifz,value)}
+
+/**
+ * When each memorised surah is next worth looking at.
+ *
+ * Kept apart from the hifz status on purpose. The status is what the person
+ * says about a surah; this is what the schedule has worked out from how their
+ * reviews actually went. Storing the two together would make it easy to
+ * overwrite one while updating the other.
+ */
+export async function loadHifzReviews(){
+  return read<Record<number,{step:number;dueAt:number;reviews:number}>>(K.hifzReviews,{});
+}
+export async function saveHifzReviews(value:Record<number,{step:number;dueAt:number;reviews:number}>){
+  return write(K.hifzReviews,value);
+}
 export async function loadPlan(){return read<{days:number;startedAt:number;completed:number[]}|null>(K.plan,null)}
 export async function savePlan(value:{days:number;startedAt:number;completed:number[]}|null){return write(K.plan,value)}
 /** What the vocabulary screen keeps: which cards were reviewed, which the

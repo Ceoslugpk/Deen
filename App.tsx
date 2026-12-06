@@ -101,6 +101,8 @@ import { openReliabilitySettings } from './src/services/oemSettings';
 import { readAdhanEvidence } from './src/services/adhanAlarm';
 import { missedAdhans, adhanHealth } from './src/services/adhanReliability';
 import { planAdhans, planDaysFor } from './src/services/adhanPlanning';
+import { dueSurahs, nextReview, scheduleFromConfidence } from './src/services/hifzSchedule';
+import { advance, planDay, pagesBehind } from './src/services/planProgress';
 import { computeDayDates } from './src/services/prayerTimes';
 import { copyFeedback, issueLabel, loadReports, markReportSent } from './src/services/reportService';
 import { computeMushafLayout } from './src/services/mushafLayout';
@@ -109,7 +111,7 @@ import { markerBetween, MARKER_KINDS, MARKER_LABELS, MARKER_NOTE, type MushafMar
 import { localizeGuide, WORSHIP_GUIDES, WorshipGuide } from './src/content/worshipGuides';
 import { GUIDE_HADITH, GUIDE_VERSES } from './src/content/guideSources';
 import { QURAN_TOPICS, QURAN_VOCABULARY, TAJWEED_RULES, topicTitle, topicDescription, topicCategory, tajweedName, tajweedDetail } from './src/content/quranStudy';
-import {addSearchHistory, clearSearchHistory, clearSurahCache, deleteNote, HifzStatus, loadBookmarks, loadHifz, loadNotes, loadPlan, loadReadingPosition, loadRecentSurahs, loadSearchHistory, loadSurahCache, readerCacheKey, readerTranslationKey, loadSurahCacheIndex, DEFAULTS, loadVocabularyProgress, QuranBookmark, QuranNote, QuranPreferences, removeSearchHistory, saveHifz, saveNote, savePlan, saveReadingPosition, saveSurahCache, saveVocabularyProgress, toggleBookmark, ReadingPosition, VocabularyProgress, DEFAULT_TRANSLATION_EDITION} from './src/services/quranState';
+import {addSearchHistory, clearSearchHistory, clearSurahCache, deleteNote, HifzStatus, loadBookmarks, loadHifz, loadHifzReviews, loadNotes, loadPlan, loadReadingPosition, saveHifzReviews, loadRecentSurahs, loadSearchHistory, loadSurahCache, readerCacheKey, readerTranslationKey, loadSurahCacheIndex, DEFAULTS, loadVocabularyProgress, QuranBookmark, QuranNote, QuranPreferences, removeSearchHistory, saveHifz, saveNote, savePlan, saveReadingPosition, saveSurahCache, saveVocabularyProgress, toggleBookmark, ReadingPosition, VocabularyProgress, DEFAULT_TRANSLATION_EDITION} from './src/services/quranState';
 import { createQuranPreferenceStore } from './src/services/quranPreferenceStore';
 import { translationAudioForLanguage, translationLanguageCode } from './src/services/translationPreferences';
 import { audioPlayerLanguage, audioPlayerText } from './src/services/audioPlayerCopy';
@@ -5985,7 +5987,23 @@ function TajweedStudyScreen({navigation}:any){const[reference,setReference]=useS
 function JuzDirectoryScreen({navigation}:any){const {rtl,language}=useLanguage();const T=(text:string)=>tx(language,text);return <Page><ToolBar tool="30 Juz" title={T('30 Juz')} navigation={navigation}/><ScrollView {...SCROLL} contentContainerStyle={s.dataPage}><ToolGraphic tool="30 Juz" size={81}/><Text style={s.dataTitle}>{T('Read by Juz')}</Text><View style={s.juzGrid}>{Array.from({length:30},(_,i)=>i+1).map(juz=><Tactile key={juz} onPress={()=>navigation.navigate('Reader',{section:'juz',juz})} style={s.juzCard}><Text style={s.juzNo}>{juz}</Text><Text style={s.meta}>{T('JUZ')}</Text></Tactile>)}</View></ScrollView></Page>}
 function HizbDirectoryScreen({navigation}:any){const {rtl,language}=useLanguage();const T=(text:string)=>tx(language,text);return <Page><ToolBar tool="60 Hizb" title={T('60 Hizb')} navigation={navigation}/><ScrollView {...SCROLL} contentContainerStyle={s.dataPage}><ToolGraphic tool="60 Hizb" size={81}/><Text style={s.dataTitle}>{T('Read by Hizb')}</Text><Text style={s.intro}>{T('Each Hizb contains four quarter-Hizb sections.')}</Text><View style={s.juzGrid}>{Array.from({length:60},(_,i)=>i+1).map(hizb=><Tactile key={hizb} onPress={()=>navigation.navigate('Reader',{section:'hizb',hizb})} style={s.juzCard}><Text style={s.juzNo}>{hizb}</Text><Text style={s.meta}>{T('HIZB')}</Text></Tactile>)}</View></ScrollView></Page>}
 function QuranPreloadScreen({navigation}:any){const {rtl,language}=useLanguage();const T=(text:string)=>tx(language,text);const{preferences}=useQuranPreferences();const[state,setState]=useState(getPreloadState());useEffect(()=>{const unsubscribe=subscribePreload(setState);refreshPreload({script:preferences.scriptEdition,translation:preferences.translationEdition});return unsubscribe},[preferences.scriptEdition,preferences.translationEdition]);const start=()=>startQuranPreload({script:preferences.scriptEdition,translation:preferences.translationEdition,...(preferences.showTransliteration?{transliteration:preferences.transliterationEdition||DEFAULT_TRANSLITERATION_EDITION}:{})});return <Page><ToolBar tool="Offline Quran" title={T('Offline Quran')} navigation={navigation}/><ScrollView {...SCROLL} contentContainerStyle={s.dataPage}><ToolGraphic tool="Offline Quran" size={85}/><Text style={s.dataTitle}>{T('Prepare for offline reading')}</Text><Text style={s.intro}>{T('Downloads the Arabic script and translation you have selected, one Surah at a time. Preparation continues while you use other screens and prioritizes your current reading Surah.')}</Text><View style={s.preloadScore}><Text style={s.planDays}>{state.cached}</Text><Text style={s.settingName}>{T('of 114 Surahs cached')}</Text><View style={s.preloadTrack}><View style={[s.preloadFill,{width:`${state.cached/114*100}%`} as any]}/></View><Text style={s.meta}>{T(preferences.scriptName)} · {T(rtl ? preferences.translationLanguage : preferences.translationName)}{state.current?(tf(language,' · Preparing Surah {n}',{n:state.current})):''}</Text>{state.usage&&<Text style={s.cacheUsage}>{tf(language,'Quran cache {u} MB · limit {l} MB · total limit {t} MB',{u:(state.usage.byNamespace.quran/1048576).toFixed(1),l:(state.usage.limits.quran/1000000).toFixed(0),t:(state.usage.limits.total/1000000).toFixed(0)})}</Text>}</View>{state.error&&<ErrorState message={state.error} retry={start}/>}<View style={s.actionRow}>{!state.running?<Tactile onPress={start} style={s.primary}><Text style={s.primaryText}>{T(state.cached ? 'Resume preparation' : 'Preload all')}</Text></Tactile>:<Tactile onPress={pauseQuranPreload} style={s.secondary}><Text style={s.secondaryText}>{T('Pause')}</Text></Tactile>}<Tactile onPress={clearPreparedQuran} style={s.dangerButton}><Text style={s.dangerText}>{T('Clear Quran cache')}</Text></Tactile></View><View style={s.sourceCard}>{ico('shield-checkmark-outline',21,C.green)}<View style={{flex:1}}><Text style={s.sourceTitle}>{T('Managed low-priority preparation')}</Text><Text style={s.sourceBody}>{T('Cached Surahs open first, already-saved content is skipped, and bounded LRU storage prevents unlimited growth.')}</Text></View></View></ScrollView></Page>}
-function ReadingPlansScreen({navigation}:any){const {rtl,language}=useLanguage();const T=(text:string)=>tx(language,text);const[plan,setPlan]=useState<any>(null);useEffect(()=>{loadPlan().then(setPlan)},[]);const start=async(days:number)=>{const next={days,startedAt:Date.now(),completed:[]};await savePlan(next);setPlan(next)};const today=plan?Math.min(plan.days,Math.floor((Date.now()-plan.startedAt)/86400000)+1):0;const toggle=async()=>{const completed=plan.completed.includes(today)?plan.completed.filter((x:number)=>x!==today):[...plan.completed,today];const next={...plan,completed};await savePlan(next);setPlan(next)};return <Page><ToolBar title={T('Reading plans')} navigation={navigation}/><ScrollView {...SCROLL} contentContainerStyle={s.dataPage}><ToolGraphic tool="Reading Plans" size={81}/><Text style={s.dataTitle}>{T('Complete the Quran')}</Text>{!plan?<><Text style={s.intro}>{T('Choose a private local plan. Progress stays on this device.')}</Text><View style={s.planGrid}>{[30,60,90,120].map(days=><Pressable key={days} onPress={()=>start(days)} style={s.planCard}><Text style={s.planDays}>{days}</Text><Text style={s.settingName}>{T('day plan')}</Text><Text style={s.meta}>{tf(language,'{n} pages daily',{n:(604/days).toFixed(1)})}</Text></Pressable>)}</View></>:<><View style={s.summaryScore}><View><Text style={s.nextCardLabel}>{T('CURRENT DAY')}</Text><Text style={s.zakatNo}>{today} / {plan.days}</Text></View><View><Text style={s.nextCardLabel}>{T('COMPLETED')}</Text><Text style={s.zakatNo}>{plan.completed.length}</Text></View></View><Pressable onPress={toggle} style={s.planToday}><Text style={s.settingName}>{tf(language,'Day {d} reading',{d:today})}</Text>{ico(plan.completed.includes(today)?'checkmark-circle':'ellipse-outline',28,C.green)}</Pressable><Tactile onPress={async()=>{await savePlan(null);setPlan(null)}} style={s.dangerButton}><Text style={s.dangerText}>{T('End current plan')}</Text></Tactile></>}</ScrollView></Page>}
+function ReadingPlansScreen({navigation}:any){const {rtl,language}=useLanguage();const T=(text:string)=>tx(language,text);const[plan,setPlan]=useState<any>(null);
+/* Where the person actually is in the book, read back from the reader rather
+   than asked for again here. */
+const[position,setPosition]=useState<{page?:number}|null>(null);
+useEffect(()=>{loadPlan().then(setPlan);loadReadingPosition().then(setPosition).catch(()=>setPosition(null))},[]);
+/* Ticking off the days that the reading has already covered, once, whenever the
+   screen is opened or the position changes. */
+useEffect(()=>{if(!plan||!position?.page)return;const advanced=advance(plan,position,Date.now());if(advanced!==plan){void savePlan(advanced);setPlan(advanced)}},[plan,position]);const start=async(days:number)=>{const next={days,startedAt:Date.now(),completed:[]};await savePlan(next);setPlan(next)};const today=plan?planDay(plan,Date.now()):0;
+/* The day is not something to tick. It is read off the position the reader has
+   recorded, so the plan and the reading cannot disagree. */
+const todayRead=plan?plan.completed.includes(today):false;
+/* Still there for anyone reading from a paper copy: the plan moves on its own
+   from the reader, but a printed mushaf leaves nothing to read the position
+   from, and telling those people they cannot record a day they have read would
+   be worse than the tick being redundant for everyone else. */
+const toggle=async()=>{const completed=plan.completed.includes(today)?plan.completed.filter((x:number)=>x!==today):[...plan.completed,today];const next={...plan,completed};await savePlan(next);setPlan(next)};
+const behind=plan?pagesBehind(plan,position,Date.now()):0;return <Page><ToolBar title={T('Reading plans')} navigation={navigation}/><ScrollView {...SCROLL} contentContainerStyle={s.dataPage}><ToolGraphic tool="Reading Plans" size={81}/><Text style={s.dataTitle}>{T('Complete the Quran')}</Text>{!plan?<><Text style={s.intro}>{T('Choose a private local plan. Progress stays on this device.')}</Text><View style={s.planGrid}>{[30,60,90,120].map(days=><Pressable key={days} onPress={()=>start(days)} style={s.planCard}><Text style={s.planDays}>{days}</Text><Text style={s.settingName}>{T('day plan')}</Text><Text style={s.meta}>{tf(language,'{n} pages daily',{n:(604/days).toFixed(1)})}</Text></Pressable>)}</View></>:<><View style={s.summaryScore}><View><Text style={s.nextCardLabel}>{T('CURRENT DAY')}</Text><Text style={s.zakatNo}>{today} / {plan.days}</Text></View><View><Text style={s.nextCardLabel}>{T('COMPLETED')}</Text><Text style={s.zakatNo}>{plan.completed.length}</Text></View></View><Pressable onPress={toggle} style={s.planToday}><View style={{flex:1}}><Text style={s.settingName}>{tf(language,'Day {d} reading',{d:today})}</Text><Text style={s.meta}>{todayRead?T('Read today'):T('Not read yet')}{behind>0?tf(language,' · {n} pages behind',{n:behind}):''}</Text></View>{ico(todayRead?'checkmark-circle':'ellipse-outline',28,C.green)}</Pressable><Tactile onPress={async()=>{await savePlan(null);setPlan(null)}} style={s.dangerButton}><Text style={s.dangerText}>{T('End current plan')}</Text></Tactile></>}</ScrollView></Page>}
 function HifzScreen({navigation}:any){const {rtl,language}=useLanguage();const T=(text:string)=>tx(language,text);const[chapters,setChapters]=useState<Chapter[]>([]);const[status,setStatus]=useState<Record<number,HifzStatus>>({});const[filter,setFilter]=useState<'all'|HifzStatus>('all');useEffect(()=>{getChapters().then(setChapters);loadHifz().then(setStatus)},[]);const cycle=async(id:number)=>{const current=status[id]||'not-started';const next:HifzStatus=current==='not-started'?'revising':current==='revising'?'memorized':'not-started';const value={...status,[id]:next};setStatus(value);await saveHifz(value)};const shown=chapters.filter(c=>filter==='all'||(status[c.id]||'not-started')===filter);const memorized=Object.values(status).filter(x=>x==='memorized').length;return <Page><ToolBar title={T('Hifz tracker')} navigation={navigation}/><ScrollView {...SCROLL} contentContainerStyle={s.dataPage}><ToolGraphic tool="Hifz" size={81}/><Text style={s.dataTitle}>{tf(language,'{n} of 114 memorized',{n:memorized})}</Text><Tactile onPress={()=>navigation.navigate('Memorize')} style={s.practiceLaunch}><View><Text style={s.settingName}>{T('Hide-and-peek recall')}</Text><Text style={s.meta}>{T('Test a verse from your revising or memorized Surahs')}</Text></View>{ico('play-circle',28,C.green)}</Tactile><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap: 8}}>{(['all','not-started','revising','memorized'] as const).map(value=><ChoicePill key={value} label={T(value.replace('-',' '))} selected={filter===value} onPress={()=>setFilter(value)}/>)}</ScrollView><View style={{height:13}}/><View style={s.settings}>{shown.map(c=><Pressable key={c.id} onPress={()=>cycle(c.id)} style={s.translationRow}><View style={s.surahNum}><Text style={s.surahNumText}>{c.id}</Text></View><View style={{flex:1}}><View style={s.surahNameRow}>{rtl && <Text style={s.surahArInline}>{c.name_arabic}</Text>}<Text style={[s.settingName,{flexShrink:1}]} numberOfLines={1}>{c.name_simple}</Text>{!rtl && <Text style={s.surahArInline}>{c.name_arabic}</Text>}</View><Text style={s.meta}>{tf(language,'{n} verses',{n:c.verses_count})}</Text></View><Text style={s.hifzStatus}>{T((status[c.id]||'not-started').replace('-',' '))}</Text></Pressable>)}</View></ScrollView></Page>}
 
 /** The four ways a verse can be put in front of you, in the order they get easier. */
@@ -6003,11 +6021,40 @@ function MemorizeHubScreen({ navigation }: any) {
   const mem = useMemorization();
   const [hifz, setHifz] = useState<Record<number, HifzStatus>>({});
   const [chapters, setChapters] = useState<Chapter[]>([]);
+  /* What the schedule has worked out from how the reviews actually went. */
+  const [reviews, setReviews] = useState<Record<number, {step:number;dueAt:number;reviews:number}>>({});
 
   useEffect(() => {
     void loadHifz().then(setHifz);
     void getChapters().then(setChapters);
+    void loadHifzReviews().then(setReviews);
   }, []);
+
+  /* A surah marked memorised gets a due date the first time it is seen, taken
+     from how well the app already reckons it is known - so somebody who has
+     been revising for months is not told to review tomorrow. */
+  useEffect(() => {
+    if (!chapters.length) return;
+    const missing = chapters.filter(
+      (chapter) => hifz[chapter.id] === 'memorized' && !reviews[chapter.id],
+    );
+    if (!missing.length) return;
+    const now = Date.now();
+    const next = { ...reviews };
+    for (const chapter of missing) {
+      /* The surah's own history, averaged over the verses actually practised
+         in it. A surah marked memorised with nothing practised starts at the
+         first rung, which is the honest answer. */
+      const keys = Object.values(mem.verses).filter((v) => v.surahId === chapter.id && v.attempts > 0);
+      const average = keys.length
+        ? keys.reduce((sum, v) => sum + confidenceOf(v, now), 0) / keys.length
+        : 0;
+      const state = scheduleFromConfidence('memorized', average, now);
+      if (state) next[chapter.id] = state;
+    }
+    setReviews(next);
+    void saveHifzReviews(next);
+  }, [chapters, hifz, reviews, mem.verses]);
 
   const settings = mem.settings;
   const bank = weakBank();
@@ -6017,6 +6064,12 @@ function MemorizeHubScreen({ navigation }: any) {
   const working = chapters.filter((chapter) => (hifz[chapter.id] || 'not-started') !== 'not-started');
   const recent = recentAttempts(8);
   const score = Math.round(overall * 100);
+  /* Everything the schedule says is waiting, worst first - but only for surahs
+     still marked memorised. Setting one back re-labels it; it should not leave
+     a review nagging behind. */
+  const dueNow = dueSurahs(reviews, Date.now(), 20)
+    .filter((entry) => hifz[entry.surahId] === 'memorized')
+    .slice(0, 5);
 
   const open = (surahId: number | undefined, label: string) =>
     navigation.navigate('Memorize Test', { surahId, label });
@@ -6041,6 +6094,23 @@ function MemorizeHubScreen({ navigation }: any) {
         <View style={s.memStat}><Text style={s.memStatValue}>{bank.length}</Text><Text style={s.memStatLabel}>{T('Weak')}</Text></View>
         <View style={s.memStat}><Text style={s.memStatValue}>{logged}</Text><Text style={s.memStatLabel}>{T('Attempts')}</Text></View>
       </View>
+
+      {dueNow.length > 0 && <View style={s.dataCard}>
+        <Text style={s.preferenceLabel}>{T('DUE FOR REVIEW')}</Text>
+        <Text style={[s.meta,{marginBottom:10}]}>{T('Surahs you have memorised that are worth looking at again. The ones waiting longest are first, because they are the ones at risk.')}</Text>
+        {dueNow.map((entry)=>{
+          const chapter=chapters.find(c=>c.id===entry.surahId);
+          return <Pressable key={entry.surahId} onPress={()=>open(entry.surahId, chapter?.name_simple||String(entry.surahId))} style={s.setting} accessibilityRole="button">
+            <View style={{flex:1}}>
+              <Text style={s.settingName}>{chapter?.name_simple||`Surah ${entry.surahId}`}</Text>
+              <Text style={s.meta}>{entry.overdueDays>0
+                ? (entry.overdueDays===1?T('Waiting since yesterday'):tf(language,'Waiting {n} days',{n:entry.overdueDays}))
+                : T('Due today')}</Text>
+            </View>
+            {ico('chevron-forward',18,C.muted)}
+          </Pressable>;
+        })}
+      </View>}
 
       <Section title={T('How you are tested')} />
       <View style={s.choiceGrid}>
@@ -6167,6 +6237,9 @@ function MemorizeTestScreen({ navigation, route }: any) {
   const [answer, setAnswer] = useState<Attempt | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  /* Which surahs this sitting has already moved, and whether the sitting went
+     well, so one session counts once. */
+  const reviewedSurahs = useRef<Record<number, boolean>>({});
 
   const load = async () => {
     setLoading(true); setError('');
@@ -6239,6 +6312,24 @@ function MemorizeTestScreen({ navigation, route }: any) {
     const attempt = await recordAttempt(current.verseKey, current.surahId, current.surahName, current.ayah, result, settings.mode, ratio);
     setAnswer(attempt);
     void logHifzReview();
+    /* A review moves the surah along only once, however many verses were
+       answered - otherwise a long surah would climb the ladder in one sitting
+       and then not be seen again for two months. */
+    const ledger = await loadHifzReviews();
+    const already = reviewedSurahs.current[surahId || 0];
+    if (surahId && !already) {
+      reviewedSurahs.current[surahId] = result === 'correct';
+      ledger[surahId] = nextReview(ledger[surahId], { well: result === 'correct', now: Date.now() });
+      await saveHifzReviews(ledger);
+    } else if (surahId && already) {
+      /* A wrong answer later in the same sitting pulls it back down; it does
+         not stack up as a second climb. */
+      if (result !== 'correct' && reviewedSurahs.current[surahId] === true) {
+        reviewedSurahs.current[surahId] = false;
+        ledger[surahId] = nextReview(ledger[surahId], { well: false, now: Date.now() });
+        await saveHifzReviews(ledger);
+      }
+    }
   };
 
   const demoteCurrent = async () => {
