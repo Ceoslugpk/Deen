@@ -1026,7 +1026,7 @@ type WorshipSettingsState={settings:WorshipSettings;hydrated:boolean;update:(pat
 const WorshipSettingsContext=createContext<WorshipSettingsState>({settings:DEFAULT_WORSHIP_SETTINGS,hydrated:false,update:async()=>{}});
 function WorshipSettingsProvider({children}:{children:React.ReactNode}){const[settings,setSettings]=useState(DEFAULT_WORSHIP_SETTINGS);const[hydrated,setHydrated]=useState(false);useEffect(()=>{loadWorshipSettings().then(value=>{setSettings(value);setHydrated(true)})},[]);const update=useCallback(async(patch:Partial<WorshipSettings>)=>{const next={...settings,...patch};setSettings(next);await saveWorshipSettings(next)},[settings]);useEffect(()=>{setHapticsEnabled(settings.hapticsEnabled)},[settings.hapticsEnabled]);const worshipValue=useMemo(()=>({settings,hydrated,update}),[settings,hydrated,update]);return <WorshipSettingsContext.Provider value={worshipValue}>{children}</WorshipSettingsContext.Provider>}
 function useWorshipSettings(){return useContext(WorshipSettingsContext)}
-async function managedPrayerSnapshot(location:AppLocation,settings:WorshipSettings){try{const snapshot=await getPrayerSnapshot(location.latitude,location.longitude,{method:settings.calculationMethod,school:settings.madhab,timezone:location.timezone,timeFormat:settings.timeFormat});await savePrayerCache(location.latitude,location.longitude,settings.calculationMethod,settings.madhab,snapshot);return{snapshot,cached:false}}catch(error){const cached=await loadPrayerCache(location.latitude,location.longitude,settings.calculationMethod,settings.madhab);if(cached)return{snapshot:cached.snapshot,cached:true};throw error}}
+async function managedPrayerSnapshot(location:AppLocation,settings:WorshipSettings){try{const snapshot=await getPrayerSnapshot(location.latitude,location.longitude,{method:settings.calculationMethod,school:settings.madhab,timezone:location.timezone,timeFormat:settings.timeFormat,adjustments:settings.prayerAdjustments});await savePrayerCache(location.latitude,location.longitude,settings.calculationMethod,settings.madhab,snapshot);return{snapshot,cached:false}}catch(error){const cached=await loadPrayerCache(location.latitude,location.longitude,settings.calculationMethod,settings.madhab);if(cached)return{snapshot:cached.snapshot,cached:true};throw error}}
 /** The IANA zone, when we know it, so times are read on the city's own clock. */
 type AppLocation = { latitude: number; longitude: number; label: string; timezone?: string };
 
@@ -8929,6 +8929,20 @@ function NotificationScreen({navigation}:any){const {rtl,language}=useLanguage()
     void readAdhanEvidence().then((evidence)=>{
       if(!live||!evidence)return;
       setMissedAdhans(missedAdhans({ ...evidence, now: Date.now() }));
+      /* The phone told us the clock or its timezone moved, which leaves every
+         saved alarm pinned to the old clock - re-arming them on the native
+         side only lays the same wrong times down again. Recomputing needs the
+         prayer calculation, which lives here, so the whole schedule is laid
+         down again against the clock the phone is keeping now. */
+      if(evidence.recompute&&location)void (async()=>{
+        try{
+          const value=await managedPrayerSnapshot(location,settings);
+          const plan=planAdhans({from:new Date(),days:planDaysFor({alarmFrequencySensitive:planHorizonSafe()}),
+            timesFor:(day)=>computeDayDates(location.latitude,location.longitude,day,settings.calculationMethod,
+              settings.madhab==='hanafi'?'hanafi':'shafi',settings.prayerAdjustments)});
+          await schedulePrayerNotifications(value.snapshot,settings,language,null,plan);
+        }catch{/* the next launch tries again */}
+      })();
     }).catch(()=>undefined);
     return()=>{live=false};
   },[]);
@@ -8950,7 +8964,7 @@ function NotificationScreen({navigation}:any){const {rtl,language}=useLanguage()
       const position=await loadReadingPosition().catch(()=>null);
       const futureAdhans=planAdhans({from:new Date(),days:planDaysFor({alarmFrequencySensitive:planHorizonSafe()}),timesFor:(day)=>computeDayDates(
         location.latitude,location.longitude,day,settings.calculationMethod,
-        settings.madhab==='hanafi'?'hanafi':'shafi')});
+        settings.madhab==='hanafi'?'hanafi':'shafi',settings.prayerAdjustments)});
       const result=await schedulePrayerNotifications(value.snapshot,settings,language,
         position?{surahId:position.surahId,verseKey:position.verseKey,label:`${position.surahName} ${position.verseKey}`}:null,
         futureAdhans);
@@ -12694,6 +12708,22 @@ function SettingsScreen({navigation}:any){
           <ChoicePill label={tx(language, 'Shafi')} selected={settings.madhab === 'shafi'} onPress={() => update({ madhab: 'shafi' })} />
           <ChoicePill label={tx(language, 'Hanafi')} selected={settings.madhab === 'hanafi'} onPress={() => update({ madhab: 'hanafi' })} />
         </View>
+        <Text style={s.preferenceLabel}>{tx(language, 'MATCH YOUR MOSQUE')}</Text>
+        <Text style={s.preferenceNote}>{tx(language, 'Every calculation is a set of conventions, and your mosque may round a little differently. Add or remove minutes here and the time shown, the countdown and the adhan all move together.')}</Text>
+        <View style={{gap:6,marginTop:6}}>
+          {['Fajr','Dhuhr','Asr','Maghrib','Isha'].map(name=>{
+            const minutes=Number((settings.prayerAdjustments||{})[name])||0;
+            const set=(next:number)=>update({prayerAdjustments:{...(settings.prayerAdjustments||{}),[name]:Math.max(-15,Math.min(15,next))}});
+            return <View key={name} style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingVertical:6}}>
+              <Text style={s.preferenceLabel}>{tx(language, name)}</Text>
+              <View style={{flexDirection:'row',alignItems:'center',gap:10}}>
+                <Tactile accessibilityRole="button" accessibilityLabel={tx(language,'One minute earlier')} onPress={()=>set(minutes-1)} style={{padding:8}}>{ico('remove-outline',18,C.ink)}</Tactile>
+                <Text style={[s.preferenceLabel,{minWidth:44,textAlign:'center'}]}>{minutes>0?`+${minutes}`:String(minutes)}</Text>
+                <Tactile accessibilityRole="button" accessibilityLabel={tx(language,'One minute later')} onPress={()=>set(minutes+1)} style={{padding:8}}>{ico('add-outline',18,C.ink)}</Tactile>
+              </View>
+            </View>;
+          })}
+        </View>
         <Text style={s.preferenceLabel}>{tx(language, 'TIME FORMAT')}</Text>
         <View style={s.choiceRow}>
           <ChoicePill label={tx(language, '12 hour')} selected={settings.timeFormat === '12'} onPress={() => update({ timeFormat: '12' })} />
@@ -15342,11 +15372,13 @@ function AppShell() {
         /* A phone whose own manager counts wake-ups gets the shorter horizon. */
         days: planDaysFor({ alarmFrequencySensitive: planHorizonSafe() }),
         timesFor: (day) => {
-          const times = computeDayDates(
+          /* The same mosque correction the screen shows, or the alarm would
+             sound at a different minute from the time on the page. */
+          return computeDayDates(
             loc.latitude, loc.longitude, day,
             worn.calculationMethod, worn.madhab === 'hanafi' ? 'hanafi' : 'shafi',
+            worn.prayerAdjustments,
           );
-          return times;
         },
       });
       await schedulePrayerNotifications(

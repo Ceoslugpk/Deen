@@ -365,6 +365,14 @@ export type PrayerRequestOptions = {
   school?: 'shafi' | 'hanafi';
   timeFormat?: '12' | '24';
   timezone?: string;
+  /**
+   * Minutes to add to each prayer, to match the local mosque.
+   *
+   * Applied here rather than at each screen so the time shown, the countdown
+   * and the moment the adhan sounds cannot disagree - a correction that
+   * reached the display but not the alarm would be worse than none.
+   */
+  adjustments?: Record<string, number>;
 };
 
 /**
@@ -384,7 +392,7 @@ export async function getPrayerSnapshot(latitude = 25.2048, longitude = 55.2708,
   const timeFormat = options.timeFormat ?? '12';
 
   const now = new Date();
-  const times = computeDayTimes(latitude, longitude, now, method, school, options.timezone);
+  const times = computeDayTimes(latitude, longitude, now, method, school, options.timezone, options.adjustments);
   const prayers = PRAYER_NAMES.map(name => ({
     name,
     raw: times[name],

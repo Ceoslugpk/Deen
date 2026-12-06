@@ -83,6 +83,11 @@ module.exports = function withAdhanAlarm(config) {
             'android:name': receiverName,
             'android:enabled': 'true',
             'android:exported': 'false',
+            /* Runs before the user unlocks the phone after a restart, so it
+               receives LOCKED_BOOT_COMPLETED - and for that it must also be
+               declared as direct-boot-aware. Without this attribute the
+               locked-boot broadcast is simply never delivered. */
+            'android:directBootAware': 'true',
           },
           'intent-filter': [
             {
@@ -111,6 +116,19 @@ module.exports = function withAdhanAlarm(config) {
                   },
                 },
               ],
+            },
+            /* The first boot after a restart, before the phone is unlocked. */
+            {
+              action: [{ $: { 'android:name': 'android.intent.action.LOCKED_BOOT_COMPLETED' } }],
+            },
+            /* Travel, or a clock corrected by hand or by the network. Every
+               alarm in the saved schedule is an absolute moment, so all of
+               them are still pinned to the old clock until they are rebuilt. */
+            {
+              action: [{ $: { 'android:name': 'android.intent.action.TIMEZONE_CHANGED' } }],
+            },
+            {
+              action: [{ $: { 'android:name': 'android.intent.action.TIME_SET' } }],
             },
           ],
         });

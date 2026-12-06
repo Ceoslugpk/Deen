@@ -171,17 +171,32 @@ export function computeDayTimes(
   method: number,
   school: 'shafi' | 'hanafi',
   timeZone?: string,
+  /** Minutes added to each prayer to match the local mosque. Sunrise is not a
+   * prayer and is never moved. */
+  adjustments?: Record<string, number>,
 ): DayTimes {
   const params = parameters(method, school);
   const prayerTimes = new PrayerTimes(new Coordinates(latitude, longitude), date, params);
-  const fmt = (d: Date | null) => (d ? clockInZone(d, timeZone) : '--:--');
+  /* Applied to the instants, before formatting, so the time shown and the
+     moment the adhan sounds cannot drift apart. A correction that reached one
+     and not the other would be worse than no correction at all. */
+  const shift = (d: Date | null, name: string): Date | null => {
+    if (!d || !adjustments || name === 'Sunrise') return d;
+    const minutes = Number(adjustments[name]);
+    if (!Number.isFinite(minutes) || !minutes) return d;
+    return new Date(d.getTime() + Math.round(minutes) * 60000);
+  };
+  const fmt = (d: Date | null, name: string) => {
+    const moved = shift(d, name);
+    return moved ? clockInZone(moved, timeZone) : '--:--';
+  };
   return {
-    Fajr: fmt(prayerTimes.fajr),
-    Sunrise: fmt(prayerTimes.sunrise),
-    Dhuhr: fmt(prayerTimes.dhuhr),
-    Asr: fmt(prayerTimes.asr),
-    Maghrib: fmt(prayerTimes.maghrib),
-    Isha: fmt(prayerTimes.isha),
+    Fajr: fmt(prayerTimes.fajr, 'Fajr'),
+    Sunrise: fmt(prayerTimes.sunrise, 'Sunrise'),
+    Dhuhr: fmt(prayerTimes.dhuhr, 'Dhuhr'),
+    Asr: fmt(prayerTimes.asr, 'Asr'),
+    Maghrib: fmt(prayerTimes.maghrib, 'Maghrib'),
+    Isha: fmt(prayerTimes.isha, 'Isha'),
   };
 }
 
@@ -195,12 +210,21 @@ export function computeDayDates(
   date: Date,
   method: number,
   school: 'shafi' | 'hanafi',
+  /** Minutes added to each prayer to match the local mosque. */
+  adjustments?: Record<string, number>,
 ): Record<string, Date> {
   const params = parameters(method, school);
   const pt = new PrayerTimes(new Coordinates(latitude, longitude), date, params);
+  const shift = (d: Date, name: string): Date => {
+    if (!adjustments || name === 'Sunrise') return d;
+    const minutes = Number(adjustments[name]);
+    if (!Number.isFinite(minutes) || !minutes) return d;
+    return new Date(d.getTime() + Math.round(minutes) * 60000);
+  };
   return {
-    Fajr: pt.fajr, Sunrise: pt.sunrise, Dhuhr: pt.dhuhr,
-    Asr: pt.asr, Maghrib: pt.maghrib, Isha: pt.isha,
+    Fajr: shift(pt.fajr, 'Fajr'), Sunrise: shift(pt.sunrise, 'Sunrise'),
+    Dhuhr: shift(pt.dhuhr, 'Dhuhr'), Asr: shift(pt.asr, 'Asr'),
+    Maghrib: shift(pt.maghrib, 'Maghrib'), Isha: shift(pt.isha, 'Isha'),
   };
 }
 

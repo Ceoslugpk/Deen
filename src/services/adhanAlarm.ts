@@ -134,6 +134,12 @@ export async function canScheduleExactAlarms(): Promise<boolean> {
 export async function readAdhanEvidence(): Promise<{
   pending: { prayer: string; at: number }[];
   fired: { prayer: string; at: number }[];
+  /**
+   * Why the saved schedule can no longer be trusted, when the native side
+   * says so: "clock-changed" after the timezone or the clock itself moved.
+   * Empty when nothing is wrong - which is the usual answer.
+   */
+  recompute: string;
 } | null> {
   const bridgeModule = bridge();
   if (!bridgeModule) return null;
@@ -143,6 +149,7 @@ export async function readAdhanEvidence(): Promise<{
     return {
       pending: Array.isArray(parsed?.pending) ? parsed.pending : [],
       fired: Array.isArray(parsed?.fired) ? parsed.fired : [],
+      recompute: typeof parsed?.recompute === 'string' ? parsed.recompute : '',
     };
   } catch {
     return null;

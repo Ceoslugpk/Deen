@@ -55,6 +55,14 @@ export type WorshipSettings = {
   /** Buzz on every press. Off means silent everywhere, not per-screen. */
   hapticsEnabled: boolean;
   /**
+   * Minutes added to each calculated prayer time, to match the local mosque.
+   *
+   * Absent means no correction at all, which is what every existing install
+   * has and what keeps them behaving exactly as before. Sunrise is not here:
+   * it is a time, not a prayer, and has no adhan to move.
+   */
+  prayerAdjustments?: Record<string, number>;
+  /**
    * Which four shortcuts sit under "For your day" on the Home screen.
    *
    * Stored as ids only. The labels, icons and destinations live with the

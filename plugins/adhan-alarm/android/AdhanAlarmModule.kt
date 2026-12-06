@@ -43,14 +43,50 @@ class AdhanAlarmModule(private val reactContext: ReactApplicationContext) :
         const val KEY_PENDING = "pending"
         const val KEY_FIRED = "fired"
 
+        /**
+         * Set when something has happened that makes the saved schedule wrong
+         * in a way this receiver cannot repair by itself.
+         *
+         * A reboot needs only re-arming: the moments in the schedule are still
+         * the right moments. A timezone change or a corrected clock does not -
+         * the schedule holds absolute instants that were computed for the old
+         * clock, so re-arming them re-arms the wrong times. Only the app can
+         * recompute those, from the prayer calculation it owns, so the reason
+         * is written down and read on the next launch.
+         */
+        const val KEY_RECOMPUTE = "recompute_reason"
+
         /** One alarm per prayer, so each has a stable id to cancel by. */
         fun requestCodeFor(prayer: String): Int = 9000 + (prayer.hashCode() and 0x00FFFF)
+
+        /**
+         * Storage the boot receiver can actually read.
+         *
+         * Ordinary storage is encrypted with the user's credentials, so it
+         * cannot be opened until the phone has been unlocked once after a
+         * restart. A receiver for LOCKED_BOOT_COMPLETED runs before that
+         * unlock, which is the whole point of it - and it would find nothing
+         * to re-arm from, leaving Fajr silent after an overnight reboot.
+         * Device-protected storage is readable from boot, so the schedule
+         * lives there.
+         *
+         * Below Android 7 there is no such thing; ordinary storage is correct
+         * there and is also the only option.
+         */
+        fun storage(context: Context): android.content.SharedPreferences {
+            val direct = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                context.createDeviceProtectedStorageContext()
+            } else {
+                context
+            }
+            return direct.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        }
     }
 
     override fun getName(): String = "DeenAdhanAlarm"
 
     private val prefs
-        get() = reactContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        get() = storage(reactContext)
 
     private val alarmManager: AlarmManager?
         get() = reactContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
@@ -210,10 +246,15 @@ class AdhanAlarmModule(private val reactContext: ReactApplicationContext) :
         try {
             val pending = prefs.getString(KEY_PENDING, null)
             val fired = prefs.getString(KEY_FIRED, null)
+            /* Cleared as it is read: the app is being told, and will recompute
+               as soon as it can. Leaving it set would ask again every launch. */
+            val recompute = prefs.getString(KEY_RECOMPUTE, null)
+            if (recompute != null) prefs.edit().remove(KEY_RECOMPUTE).apply()
             promise.resolve(
                 JSONObject()
                     .put("pending", if (pending.isNullOrBlank()) JSONArray() else JSONArray(pending))
                     .put("fired", if (fired.isNullOrBlank()) JSONArray() else JSONArray(fired))
+                    .put("recompute", recompute ?: "")
                     .toString(),
             )
         } catch (error: Throwable) {

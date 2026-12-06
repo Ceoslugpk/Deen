@@ -55,6 +55,25 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             Intent.ACTION_MY_PACKAGE_REPLACED,
             "android.intent.action.QUICKBOOT_POWERON" -> reschedule(context)
 
+            /* The phone restarted and the alarm clock system already fired,
+               but the user has not unlocked it yet - so this runs before any
+               credential-protected storage can be opened. Without it, a reboot
+               at 02:00 and a Fajr at 05:20 leaves nothing armed, because the
+               re-arm on ordinary boot only happens at the unlock. The schedule
+               is kept in device-protected storage so it can be read here. */
+            Intent.ACTION_LOCKED_BOOT_COMPLETED -> reschedule(context)
+
+            /* The user changed the clock's timezone - flying, or moving - or
+               the clock itself was set by hand or corrected by the network.
+               Re-arming is NOT enough here, and is actively misleading: the
+               schedule holds absolute instants computed for the old clock, so
+               laying them down again lays down the same wrong times (a Dubai
+               05:20 Fajr still sounding at Tokyo 10:20). Correcting them needs
+               the prayer calculation, which lives in the app, so the reason is
+               written down and the app recomputes on its next launch. */
+            Intent.ACTION_TIMEZONE_CHANGED,
+            Intent.ACTION_TIME_CHANGED -> markForRecompute(context)
+
             /* The user has just turned "Alarms & reminders" back on.
                Revoking it deletes every exact alarm we set and stops the app,
                so the schedule was silently empty from that moment until the
@@ -68,13 +87,34 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         }
     }
 
-    /** Re-arms every alarm in the saved schedule, dropping any already past. */
+    /**
+     * Records that the saved schedule no longer matches the clock.
+     *
+     * Written to the same boot-readable storage the schedule lives in, so it
+     * survives whatever happens next and is seen by the next launch.
+     */
+    private fun markForRecompute(context: Context) {
+        try {
+            AdhanAlarmModule.storage(context).edit()
+                .putString(AdhanAlarmModule.KEY_RECOMPUTE, "clock-changed")
+                .apply()
+        } catch (error: Exception) {
+            Log.e(TAG, "could not mark for recompute", error)
+        }
+    }
+
+    /**
+     * Re-arms every alarm in the saved schedule, dropping any already past.
+     *
+     * Called for every event that can invalidate the schedule: a restart (both
+     * kinds), an app update, the exact-alarm access being granted back, and a
+     * change to the clock or its timezone. All of them leave the same thing
+     * behind - a list of alarms that no longer means what it meant - so all of
+     * them are answered the same way.
+     */
     private fun reschedule(context: Context) {
         try {
-            val prefs = context.getSharedPreferences(
-                AdhanAlarmModule.PREFS,
-                Context.MODE_PRIVATE,
-            )
+            val prefs = AdhanAlarmModule.storage(context)
             val saved = prefs.getString(AdhanAlarmModule.KEY_SCHEDULE, null) ?: return
             val items = org.json.JSONArray(saved)
             val manager = context.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
@@ -127,7 +167,7 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
     /** Appends the prayer to the fired list, keeping the newest entries only. */
     private fun recordFired(context: Context, prayer: String) {
         try {
-            val prefs = context.getSharedPreferences(AdhanAlarmModule.PREFS, Context.MODE_PRIVATE)
+            val prefs = AdhanAlarmModule.storage(context)
             val existing = prefs.getString(AdhanAlarmModule.KEY_FIRED, null)
             val list = if (existing.isNullOrBlank()) org.json.JSONArray() else org.json.JSONArray(existing)
             list.put(org.json.JSONObject().put("prayer", prayer).put("at", System.currentTimeMillis()))

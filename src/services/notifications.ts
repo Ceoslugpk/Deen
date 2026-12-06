@@ -805,7 +805,7 @@ const scheduleQueue = createSerialQueue<ScheduleResult>();
  * the prayer calculation rather than extrapolated. When absent, the schedule
  * is laid down for today alone, exactly as before.
  */
-export type FutureAdhan = { at: number; prayerName: string };
+export type FutureAdhan = { at: number; prayerName: string; day?: string };
 
 export function schedulePrayerNotifications(
   snapshot: PrayerSnapshot,
@@ -1022,22 +1022,48 @@ async function rebuildSchedule(
     }
   }
 
-  /* The days after today. Only the sounding alarm is laid down here: the
-     notifications in the loop above address today's snapshot and would need a
-     snapshot per day to be repeated, while the alarm is what actually makes a
-     sound and what has to survive a closed app. A prayer switched off is
-     skipped, and a recording that is not on the device with it. */
+  /* The days after today.
+     
+     Android gets the sounding alarm, because an alarm is what can wake a phone
+     whose app is closed. iOS has no such thing, but it does not need one: its
+     notifications carry the sound themselves, and a notification can be booked
+     for any moment - so the same planned prayers are laid down there as
+     notifications, one per prayer. Without this the whole multi-day fix
+     applied to half the platforms, and an iPhone left unopened for a day had
+     no adhan for that day, exactly as Android used to. */
   {
     const nowMs = Date.now();
     for (const entry of futureAdhans) {
       if (!(entry.at > nowMs)) continue;
       if (!settings.adhanEnabled?.[entry.prayerName]) continue;
       const track = adhanTrackFor(entry.prayerName, settings);
+
       if (Platform.OS === 'ios') {
-        /* iOS has no alarm of this kind; its notification sound is bundled
-           and cannot be scheduled from here without a snapshot. */
+        /* The sound has to travel with the notification, and only recordings
+           inside the app bundle can do that - the same rule the loop above
+           follows for today. A clip that is not bundled simply has no sound
+           to carry, so it is skipped and counted rather than booked silent;
+           the daily reminder still arrives. */
+        const iosSound = adhanSoundName(track);
+        if (!iosSound) { recordingMissing = true; continue; }
+        const name = prayerName(rtl, entry.prayerName);
+        await scheduleAndLog({
+          content: {
+            title: name,
+            body: c.adhanBodyName(name),
+            sound: iosSound,
+            categoryIdentifier: 'adhan-actions',
+            data: { kind: 'adhan', prayer: entry.prayerName },
+          },
+          trigger: {
+            ...(dateTrigger(new Date(entry.at), CHANNEL_ADHAN_SILENT) as any),
+          },
+        });
+        scheduled++;
+        adhans++;
         continue;
       }
+
       if (!isAdhanCached(track)) { recordingMissing = true; continue; }
       alarmEntries.push({
         at: entry.at,
