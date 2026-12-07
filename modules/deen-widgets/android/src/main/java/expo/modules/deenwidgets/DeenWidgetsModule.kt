@@ -36,10 +36,21 @@ class DeenWidgetsModule : Module() {
                 sendEvent("onWidgetDestination",emptyMap<String,Any?>())
             }
         }
-        AsyncFunction("publish") Coroutine { json: String -> withContext(Dispatchers.IO) { WidgetRepository.publish(context(), json) } }
-        AsyncFunction("refresh") Coroutine { withContext(Dispatchers.IO) { WidgetRefreshWorker.refresh(context()); true } }
-        AsyncFunction("read") Coroutine { withContext(Dispatchers.IO) { WidgetRepository.json(context()) } }
-        AsyncFunction("clear") Coroutine { withContext(Dispatchers.IO) { WidgetRepository.clearDerived(context()); WidgetRefreshWorker.refresh(context()); true } }
+        // Each body is given an explicit suspend type. Without one, the
+        // zero-argument `Coroutine { ... }` is ambiguous in expo-modules-core
+        // 58: the lambda fits both `suspend () -> R` and `suspend (P0) -> R`
+        // with P0 uninferrable, so the call is rejected before the body is
+        // typed as suspending - which is also why the withContext inside it
+        // gets reported as being outside a coroutine. Naming the type settles
+        // which overload is meant without leaving the Expo DSL.
+        val publishBody: suspend (String) -> Boolean = { json -> withContext(Dispatchers.IO) { WidgetRepository.publish(context(), json) } }
+        val refreshBody: suspend () -> Boolean = { withContext(Dispatchers.IO) { WidgetRefreshWorker.refresh(context()) }; true }
+        val readBody: suspend () -> String? = { withContext(Dispatchers.IO) { WidgetRepository.json(context()) } }
+        val clearBody: suspend () -> Boolean = { withContext(Dispatchers.IO) { WidgetRepository.clearDerived(context()); WidgetRefreshWorker.refresh(context()) }; true }
+        AsyncFunction("publish") Coroutine(publishBody)
+        AsyncFunction("refresh") Coroutine(refreshBody)
+        AsyncFunction("read") Coroutine(readBody)
+        AsyncFunction("clear") Coroutine(clearBody)
         // Capture the application context at invocation. Explicit Promise
         // settlement contains IO/runtime failures and acknowledges persistence
         // without waiting for launcher/Glance redraw work.
