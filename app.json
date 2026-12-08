@@ -2,7 +2,7 @@
   "expo": {
     "name": "Islamic",
     "slug": "islamic-companion",
-    "version": "2.0.0",
+    "version": "2.0.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -22,7 +22,8 @@
       "icon": {
         "light": "./assets/ios-icon-light.png",
         "dark": "./assets/ios-icon-dark.png"
-      }
+      },
+      "buildNumber": "123"
     },
     "android": {
       "package": "com.qashi.islamic",
@@ -49,7 +50,8 @@
           "image": "./assets/splash-icon.png"
         }
       },
-      "playStoreUrl": "https://play.google.com/store/apps/details?id=com.qashi.islamic"
+      "playStoreUrl": "https://play.google.com/store/apps/details?id=com.qashi.islamic",
+      "versionCode": 123
     },
     "web": {
       "favicon": "./assets/favicon.png",

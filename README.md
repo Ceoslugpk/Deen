@@ -10,7 +10,7 @@
     <img src="https://img.shields.io/badge/platforms-iOS%20%C2%B7%20Android%20%C2%B7%20web-lightgrey" alt="platforms" />
   </p>
   <p>
-    <code>com.qashi.islamic</code> · version <code>2.0.0</code> · 77 screens · no account, no tracking
+    <code>com.qashi.islamic</code> · version <code>2.0.1</code> · 77 screens · no account, no tracking
   </p>
 </div>
 
